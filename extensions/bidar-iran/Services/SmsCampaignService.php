@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Espo\Modules\BidarIran\Services;
 
 use Espo\Modules\BidarIran\Sms\KavenegarSender;
+use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
 use Throwable;
 
@@ -44,9 +45,9 @@ class SmsCampaignService
     }
 
     /**
-     * Retrieve SMS template body by ID from metadata/database.
+     * Retrieve SMS template entity by ID, excluding inactive templates.
      */
-    public function getTemplateBody(string $templateId): ?string
+    public function getTemplateEntity(string $templateId): ?Entity
     {
         if ($this->entityManager === null) {
             return null;
@@ -57,7 +58,23 @@ class SmsCampaignService
             return null;
         }
 
-        if ($template->get('isActive') === false) return null;
+        if ($template->get('isActive') === false) {
+            return null;
+        }
+
+        return $template;
+    }
+
+    /**
+     * Retrieve SMS template body by ID from metadata/database.
+     */
+    public function getTemplateBody(string $templateId): ?string
+    {
+        $template = $this->getTemplateEntity($templateId);
+        if ($template === null) {
+            return null;
+        }
+
         $body = trim((string) ($template->get('body') ?? ''));
         return $body === '' ? null : $body;
     }

@@ -76,9 +76,17 @@ class PostSendSms implements Action
         $message = is_string($rawMessage) ? trim($rawMessage) : '';
         $service = $this->getService();
         if ($message === '' && $templateId !== '') {
-            $templateBody = $service->getTemplateBody($templateId);
-            if ($templateBody === null || trim($templateBody) === '') throw new BadRequest('The selected SMS template does not exist or is inactive.');
-            $message = $templateBody;
+            $template = $service->getTemplateEntity($templateId);
+            if ($template === null) {
+                throw new BadRequest('The selected SMS template does not exist or is inactive.');
+            }
+            if ($acl === null || !$acl->checkEntityRead($template)) {
+                throw new Forbidden('Access denied to SMS template.');
+            }
+            $message = trim((string) $template->get('body'));
+            if ($message === '') {
+                throw new BadRequest('The selected SMS template is empty.');
+            }
         }
         $variables = $body['variables'] ?? [];
         $variables = is_array($variables) ? $variables : [];

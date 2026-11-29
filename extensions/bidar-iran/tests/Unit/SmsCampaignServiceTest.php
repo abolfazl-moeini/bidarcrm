@@ -479,4 +479,82 @@ class SmsCampaignServiceTest extends TestCase
         $this->assertNull($service->calls[0]['contactId']);
         $this->assertNull($service->calls[0]['opportunityId']);
     }
+
+    public function testPostSendSmsEnforcesEntityLevelTemplateRead(): void
+    {
+        $allowedTpl = $this->createMock(Entity::class);
+        $allowedTpl->method('get')->willReturnCallback(static fn(string $field) => match ($field) {
+            'isActive' => true,
+            'body' => 'قالب مجاز',
+            default => null,
+        });
+
+        $deniedTpl = $this->createMock(Entity::class);
+        $deniedTpl->method('get')->willReturnCallback(static fn(string $field) => match ($field) {
+            'isActive' => true,
+            'body' => 'قالب محرمانه',
+            default => null,
+        });
+
+        $em = $this->createMock(EntityManager::class);
+        $em->method('getEntityById')->willReturnCallback(
+            static fn(string $type, string $id) => match ($id) {
+                'tpl-allowed' => $allowedTpl,
+                'tpl-denied' => $deniedTpl,
+                default => null,
+            }
+        );
+
+        $sender = $this->createMock(KavenegarSender::class);
+        $dispatched = [];
+        $sender->method('sendDirect')->willReturnCallback(static function (string $phone, string $msg) use (&$dispatched): bool {
+            $dispatched[] = [$phone, $msg];
+            return true;
+        });
+
+        // EntityManager mock for sendSms audit logging (avoid null EM path issues)
+        $smsEntity = $this->createMock(Entity::class);
+        $smsEntity->method('set')->willReturnSelf();
+        $smsEntity->method('getId')->willReturn('msg-1');
+        $em->method('getNewEntity')->with('BidarSmsMessage')->willReturn($smsEntity);
+
+        $service = new SmsCampaignService($sender, $em);
+
+        $acl = $this->createMock(Acl::class);
+        $acl->method('check')->willReturnCallback(static fn(string $scope, string $action) => match ([$scope, $action]) {
+            ['BidarSmsMessage', 'create'] => true,
+            ['BidarSmsTemplate', 'read'] => true,
+            default => false,
+        });
+        $acl->method('checkEntityRead')->willReturnCallback(
+            static fn(Entity $entity) => $entity === $allowedTpl
+        );
+
+        // Denied template must raise Forbidden and never dispatch its body.
+        $deniedAction = new PostSendSms($service, null, null, $acl);
+        $deniedReq = $this->createMock(Request::class);
+        $deniedReq->method('getParsedBody')->willReturn((object) [
+            'phone' => '09121110000',
+            'templateId' => 'tpl-denied',
+        ]);
+
+        try {
+            $deniedAction->process($deniedReq);
+            $this->fail('Expected Forbidden for unreadable SMS template');
+        } catch (Forbidden) {
+            $this->assertTrue(true);
+        }
+        $this->assertSame([], $dispatched);
+
+        // Allowed template dispatches with its own body.
+        $allowedReq = $this->createMock(Request::class);
+        $allowedReq->method('getParsedBody')->willReturn((object) [
+            'phone' => '09121110000',
+            'templateId' => 'tpl-allowed',
+        ]);
+
+        $response = (new PostSendSms($service, null, null, $acl))->process($allowedReq);
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame([['09121110000', 'قالب مجاز']], $dispatched);
+    }
 }
