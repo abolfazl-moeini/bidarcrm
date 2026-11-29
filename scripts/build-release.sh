@@ -94,10 +94,6 @@ ESPO_VERSION="$(tr -d '[:space:]' < "${VERSION_FILE}")"
 
 APP_VERSION="$(read_app_version "${ROOT_DIR}/package.json")"
 
-# Fail closed on missing PHP dependencies (FIX-03b).
-composer validate --strict
-composer install --no-dev --prefer-dist --no-interaction
-
 echo "==> Building BidarCRM v${APP_VERSION} (EspoCRM engine: ${ESPO_VERSION})"
 
 BUILD_DIR="${ROOT_DIR}/build/release"
@@ -106,6 +102,15 @@ CACHE_DIR="${ROOT_DIR}/.cache"
 
 rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}" "${DIST_DIR}" "${CACHE_DIR}"
+
+# Fail closed on missing PHP dependencies (FIX-03b). Install into a cached
+# release-only vendor tree so running a release build does not remove the
+# developer's dev dependencies (e.g. PHPUnit) from the repository vendor/.
+RELEASE_VENDOR_DIR="${CACHE_DIR}/release-vendor"
+rm -rf "${RELEASE_VENDOR_DIR}"
+composer validate --strict --working-dir="${ROOT_DIR}"
+COMPOSER_VENDOR_DIR="${RELEASE_VENDOR_DIR}" \
+    composer install --working-dir="${ROOT_DIR}" --no-dev --prefer-dist --no-interaction
 
 # 2. Locate or download EspoCRM base archive
 ZIP_FILENAME="EspoCRM-${ESPO_VERSION}.zip"
@@ -223,29 +228,29 @@ if [[ -f "${ROOT_DIR}/extensions/bidar-theme/Resources/metadata/themes/Bidar.jso
 fi
 
 # 4d. Bundle morilog/jalali into vendor runtime
-[[ -d "${ROOT_DIR}/vendor/morilog/jalali" ]] || die "vendor/morilog/jalali is missing; run composer install."
-[[ -d "${ROOT_DIR}/vendor/beberlei/assert" ]] || die "vendor/beberlei/assert is missing; run composer install."
+[[ -d "${RELEASE_VENDOR_DIR}/morilog/jalali" ]] || die "morilog/jalali is missing from the release vendor tree; run composer install."
+[[ -d "${RELEASE_VENDOR_DIR}/beberlei/assert" ]] || die "beberlei/assert is missing from the release vendor tree; run composer install."
 echo "==> Bundling morilog/jalali into standalone vendor runtime..."
 mkdir -p "${BUILD_DIR}/vendor/morilog"
 rm -rf "${BUILD_DIR}/vendor/morilog/jalali"
-cp -a "${ROOT_DIR}/vendor/morilog/jalali" "${BUILD_DIR}/vendor/morilog/"
+cp -a "${RELEASE_VENDOR_DIR}/morilog/jalali" "${BUILD_DIR}/vendor/morilog/"
 
 # Carbon / doctrine types already ship with the EspoCRM engine: never overwrite them.
-if [[ -d "${ROOT_DIR}/vendor/nesbot/carbon" && ! -d "${BUILD_DIR}/vendor/nesbot/carbon" ]]; then
+if [[ -d "${RELEASE_VENDOR_DIR}/nesbot/carbon" && ! -d "${BUILD_DIR}/vendor/nesbot/carbon" ]]; then
     echo "  [OK] Bundling nesbot/carbon (not present in engine/vendor)"
     mkdir -p "${BUILD_DIR}/vendor/nesbot"
-    cp -a "${ROOT_DIR}/vendor/nesbot/carbon" "${BUILD_DIR}/vendor/nesbot/"
+    cp -a "${RELEASE_VENDOR_DIR}/nesbot/carbon" "${BUILD_DIR}/vendor/nesbot/"
 fi
-if [[ -d "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" && ! -d "${BUILD_DIR}/vendor/carbonphp/carbon-doctrine-types" ]]; then
+if [[ -d "${RELEASE_VENDOR_DIR}/carbonphp/carbon-doctrine-types" && ! -d "${BUILD_DIR}/vendor/carbonphp/carbon-doctrine-types" ]]; then
     echo "  [OK] Bundling carbonphp/carbon-doctrine-types (not present in engine/vendor)"
     mkdir -p "${BUILD_DIR}/vendor/carbonphp"
-    cp -a "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" "${BUILD_DIR}/vendor/carbonphp/"
+    cp -a "${RELEASE_VENDOR_DIR}/carbonphp/carbon-doctrine-types" "${BUILD_DIR}/vendor/carbonphp/"
 fi
 
 # morilog/jalali requires beberlei/assert, which the EspoCRM engine does not ship.
 rm -rf "${BUILD_DIR}/vendor/beberlei/assert"
 mkdir -p "${BUILD_DIR}/vendor/beberlei"
-cp -a "${ROOT_DIR}/vendor/beberlei/assert" "${BUILD_DIR}/vendor/beberlei/"
+cp -a "${RELEASE_VENDOR_DIR}/beberlei/assert" "${BUILD_DIR}/vendor/beberlei/"
 echo "  [OK] Bundling beberlei/assert"
 
 # Create dedicated autoload helper for Jalali, Carbon and Assert
