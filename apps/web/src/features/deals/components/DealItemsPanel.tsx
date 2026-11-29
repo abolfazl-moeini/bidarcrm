@@ -6,7 +6,7 @@
  * - Allows selecting from BidarProduct catalogue
  * - Adjusts quantity, unit price, and discount percentage
  * - Real-time lineTotal recalculation
- * - Auto-refreshes Opportunity total amount via PATCH /Opportunity/:id
+ * - Server owns the Opportunity total; panel refetches deal detail after mutations
  * - Didar-inspired clean card presentation with light/dark mode support
  */
 
@@ -28,14 +28,12 @@ import { formatCurrency, toPersianDigits } from '../../../lib/iran-format';
 export interface DealItemsPanelProps {
   dealId: string;
   dealName?: string;
-  onAmountChange?: (newAmount: number) => void;
   className?: string;
 }
 
 export const DealItemsPanel: React.FC<DealItemsPanelProps> = ({
   dealId,
   dealName = '',
-  onAmountChange,
   className = '',
 }) => {
   const queryClient = useQueryClient();
@@ -81,19 +79,6 @@ export const DealItemsPanel: React.FC<DealItemsPanelProps> = ({
 
   const totalItemsAmount = items.reduce((sum, item) => sum + (item.lineTotal || 0), 0);
 
-  // Sync opportunity amount when items change
-  const syncOpportunityAmount = async (newTotal: number) => {
-    try {
-      await apiClient.patch(`/Opportunity/${dealId}`, { amount: newTotal });
-      queryClient.invalidateQueries({ queryKey: queryKeys.deals.detail(dealId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.deals.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
-      onAmountChange?.(newTotal);
-    } catch {
-      // Ignore
-    }
-  };
-
   const handleProductSelect = (productId: string) => {
     setSelectedProductId(productId);
     const prod = products.find((p) => p.id === productId);
@@ -130,10 +115,11 @@ export const DealItemsPanel: React.FC<DealItemsPanelProps> = ({
         lineTotal,
       });
 
-      // Refetch items and update opportunity amount
+      // Refetch items and deal detail; server owns the Opportunity total
       await queryClient.invalidateQueries({ queryKey: ['dealItems', dealId] });
-      const updatedTotal = totalItemsAmount + lineTotal;
-      await syncOpportunityAmount(updatedTotal);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.deals.detail(dealId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.deals.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 
       // Reset form
       setIsAdding(false);
@@ -149,12 +135,13 @@ export const DealItemsPanel: React.FC<DealItemsPanelProps> = ({
     }
   };
 
-  const handleDeleteItem = async (itemId: string, itemTotal: number) => {
+  const handleDeleteItem = async (itemId: string) => {
     try {
       await apiClient.delete(`/BidarDealItem/${itemId}`);
       await queryClient.invalidateQueries({ queryKey: ['dealItems', dealId] });
-      const newTotal = Math.max(0, totalItemsAmount - itemTotal);
-      await syncOpportunityAmount(newTotal);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.deals.detail(dealId) });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.deals.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
     } catch {
       // Revert/ignore
     }
@@ -348,7 +335,7 @@ export const DealItemsPanel: React.FC<DealItemsPanelProps> = ({
                 <td className="py-2.5 px-3 text-left">
                   <button
                     type="button"
-                    onClick={() => handleDeleteItem(item.id, item.lineTotal || 0)}
+                    onClick={() => handleDeleteItem(item.id)}
                     className="p-1 text-slate-400 hover:text-rose-500 rounded-lg transition cursor-pointer"
                     title="حذف آیتم"
                   >

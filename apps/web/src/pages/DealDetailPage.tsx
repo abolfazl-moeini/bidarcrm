@@ -529,9 +529,6 @@ export const DealDetailPage: React.FC<DealDetailPageProps> = ({ dealId, onBack }
           <DealItemsPanel
             dealId={dealId}
             dealName={deal.name}
-            onAmountChange={(newAmount) => {
-              setLocalDeal((prev) => (prev ? { ...prev, amount: newAmount } : null));
-            }}
           />
 
           <DealTimeline notes={localNotes} />
