@@ -3,37 +3,44 @@
     "phoneNumber": {
       "type": "varchar",
       "maxLength": 32,
-      "index": true
+      "index": true,
+      "readOnly": true
     },
     "body": {
-      "type": "text"
+      "type": "text",
+      "readOnly": true
     },
     "status": {
       "type": "enum",
       "options": ["sent", "scheduled", "failed", "received"],
       "default": "sent",
-      "index": true
+      "index": true,
+      "readOnly": true
     },
     "providerMessageId": {
       "type": "varchar",
-      "maxLength": 64
+      "maxLength": 64,
+      "readOnly": true
     },
     "contactId": {
       "type": "varchar",
-      "maxLength": 24
+      "maxLength": 24,
+      "readOnly": true
     },
     "contact": {
       "type": "link"
     },
     "opportunityId": {
       "type": "varchar",
-      "maxLength": 24
+      "maxLength": 24,
+      "readOnly": true
     },
     "opportunity": {
       "type": "link"
     },
     "scheduledAt": {
-      "type": "datetime"
+      "type": "datetime",
+      "readOnly": true
     }
   },
   "links": {

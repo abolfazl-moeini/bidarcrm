@@ -557,4 +557,78 @@ class SmsCampaignServiceTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame([['09121110000', 'قالب مجاز']], $dispatched);
     }
+
+    public function testSmsAuditFieldsAreReadOnly(): void
+    {
+        $defFile = dirname(__DIR__, 2) . '/Resources/metadata/entityDefs/BidarSmsMessage.json';
+        $def = json_decode((string) file_get_contents($defFile), true);
+        foreach (['phoneNumber', 'body', 'status', 'providerMessageId', 'contactId', 'opportunityId', 'scheduledAt'] as $field) {
+            $this->assertTrue(
+                $def['fields'][$field]['readOnly'] ?? false,
+                sprintf('BidarSmsMessage.%s must be readOnly', $field)
+            );
+        }
+    }
+
+    public function testPostSendSmsDeniesUnreadableRelatedContact(): void
+    {
+        $contact = $this->createMock(Entity::class);
+
+        $actionEm = $this->createMock(EntityManager::class);
+        $actionEm->method('getEntityById')->willReturnCallback(
+            static fn(string $type, string $id) => ($type === 'Contact' && $id === 'c-denied') ? $contact : null
+        );
+
+        $sender = $this->createMock(KavenegarSender::class);
+        $sender->expects($this->never())->method('sendDirect');
+        $service = new SmsCampaignService($sender, null);
+
+        $acl = $this->createMock(Acl::class);
+        $acl->method('check')->willReturn(true);
+        $acl->method('checkEntityRead')->with($contact)->willReturn(false);
+
+        $action = new PostSendSms($service, $actionEm, null, $acl);
+        $req = $this->createMock(Request::class);
+        $req->method('getParsedBody')->willReturn((object) [
+            'phone' => '09121110000',
+            'message' => 'تست رابطه',
+            'contactId' => 'c-denied',
+        ]);
+
+        try {
+            $action->process($req);
+            $this->fail('Expected Forbidden for unreadable Contact');
+        } catch (Forbidden) {
+            $this->assertTrue(true);
+        }
+    }
+
+    public function testPostSendSmsAllowsReadableRelatedContact(): void
+    {
+        $contact = $this->createMock(Entity::class);
+
+        $actionEm = $this->createMock(EntityManager::class);
+        $actionEm->method('getEntityById')->willReturnCallback(
+            static fn(string $type, string $id) => ($type === 'Contact' && $id === 'c-allowed') ? $contact : null
+        );
+
+        $sender = $this->createMock(KavenegarSender::class);
+        $sender->expects($this->once())->method('sendDirect')->with('09121110000', 'تست رابطه')->willReturn(true);
+        $service = new SmsCampaignService($sender, null);
+
+        $acl = $this->createMock(Acl::class);
+        $acl->method('check')->willReturn(true);
+        $acl->method('checkEntityRead')->with($contact)->willReturn(true);
+
+        $action = new PostSendSms($service, $actionEm, null, $acl);
+        $req = $this->createMock(Request::class);
+        $req->method('getParsedBody')->willReturn((object) [
+            'phone' => '09121110000',
+            'message' => 'تست رابطه',
+            'contactId' => 'c-allowed',
+        ]);
+
+        $response = $action->process($req);
+        $this->assertSame(200, $response->getStatusCode());
+    }
 }

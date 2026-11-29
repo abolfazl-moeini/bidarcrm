@@ -93,6 +93,16 @@ class PostSendSms implements Action
 
         if (is_array($recipients) && $recipients !== []) {
             if ($message === '') throw new BadRequest('Missing SMS template or message body for campaign.');
+            foreach ($recipients as $recipient) {
+                $recipientContactId = isset($recipient['contactId']) && is_string($recipient['contactId']) && trim($recipient['contactId']) !== ''
+                    ? trim($recipient['contactId'])
+                    : null;
+                $recipientOpportunityId = isset($recipient['opportunityId']) && is_string($recipient['opportunityId']) && trim($recipient['opportunityId']) !== ''
+                    ? trim($recipient['opportunityId'])
+                    : null;
+                $this->assertRelatedReadable($acl, 'Contact', $recipientContactId);
+                $this->assertRelatedReadable($acl, 'Opportunity', $recipientOpportunityId);
+            }
             return ResponseComposer::json($service->sendCampaign($recipients, $message, $variables));
         }
         if (is_array($recipients) && $recipients === [] && trim((string) ($body['phone'] ?? $body['phoneNumber'] ?? $body['recipient'] ?? '')) === '') {
@@ -109,7 +119,30 @@ class PostSendSms implements Action
         $opportunityId = isset($body['opportunityId']) && is_string($body['opportunityId']) && trim($body['opportunityId']) !== ''
             ? trim($body['opportunityId'])
             : null;
+        $this->assertRelatedReadable($acl, 'Contact', $contactId);
+        $this->assertRelatedReadable($acl, 'Opportunity', $opportunityId);
         return ResponseComposer::json($service->sendSms(trim($phone), $message, $contactId, $opportunityId));
+    }
+
+    private function assertRelatedReadable(?Acl $acl, string $entityType, ?string $entityId): void
+    {
+        if ($entityId === null || trim($entityId) === '') {
+            return;
+        }
+
+        if ($acl === null || $this->entityManager === null) {
+            throw new Forbidden('Access denied to related record.');
+        }
+
+        $entity = $this->entityManager->getEntityById($entityType, trim($entityId));
+
+        if ($entity === null) {
+            throw new BadRequest(sprintf('%s record not found.', $entityType));
+        }
+
+        if (!$acl->checkEntityRead($entity)) {
+            throw new Forbidden('Access denied to related record.');
+        }
     }
 
     /** @return array<string, mixed> */
