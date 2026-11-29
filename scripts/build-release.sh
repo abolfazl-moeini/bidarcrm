@@ -362,9 +362,7 @@ APP_TARGET="${BUILD_DIR}/public/app"
 [[ -f "${WEB_DIR}/package.json" ]] || die "apps/web/package.json is missing; the Front-Office SPA cannot be built"
 
 echo "==> Compiling Front-Office React SPA..."
-if [[ ! -d "${WEB_DIR}/node_modules" ]]; then
-    npm --prefix "${WEB_DIR}" ci || npm --prefix "${WEB_DIR}" install
-fi
+npm --prefix "${WEB_DIR}" ci
 npm --prefix "${WEB_DIR}" run build
 
 [[ -d "${WEB_DIR}/dist" ]] || die "apps/web/dist is missing after 'npm run build'; refusing to ship a fallback page"
