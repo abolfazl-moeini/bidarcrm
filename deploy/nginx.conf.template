@@ -15,26 +15,6 @@ server {
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
 
-    # Keep embedded lead-capture pages frameable. Child locations that set an
-    # add_header must repeat the other headers because NGINX drops inheritance.
-    location ~ ^/(app/)?lead-capture(/|$) {
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-        add_header Content-Security-Policy "frame-ancestors *;" always;
-        try_files /app/index.html =404;
-    }
-
-    # Prefix match also covers /app/lead-capture/ (trailing slash), which would
-    # otherwise fall into ^~ /app/ and re-apply SAMEORIGIN.
-    location ^~ /app/lead-capture {
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-        add_header Content-Security-Policy "frame-ancestors *;" always;
-        try_files /app/index.html =404;
-    }
-
     # The ^~ app prefix prevents every PHP handler from running under /app/.
     location ^~ /app/ {
         try_files $uri $uri/ /app/index.html;
