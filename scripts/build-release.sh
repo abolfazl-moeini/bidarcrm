@@ -94,6 +94,10 @@ ESPO_VERSION="$(tr -d '[:space:]' < "${VERSION_FILE}")"
 
 APP_VERSION="$(read_app_version "${ROOT_DIR}/package.json")"
 
+# Fail closed on missing PHP dependencies (FIX-03b).
+composer validate --strict
+composer install --no-dev --prefer-dist --no-interaction
+
 echo "==> Building BidarCRM v${APP_VERSION} (EspoCRM engine: ${ESPO_VERSION})"
 
 BUILD_DIR="${ROOT_DIR}/build/release"
@@ -118,7 +122,7 @@ else
     SOURCE_ARCHIVE="${CACHED_ZIP}"
 fi
 
-# 2b. Optional pinned SHA-256 verification (engine.sha256 or <archive>.sha256)
+# 2b. Pinned SHA-256 verification (engine.sha256 or <archive>.sha256) — required
 SHA_FILE="${ENGINE_SHA256_FILE:-}"
 if [[ -z "${SHA_FILE}" && -f "${ROOT_DIR}/engine.sha256" ]]; then
     SHA_FILE="${ROOT_DIR}/engine.sha256"
@@ -127,18 +131,18 @@ if [[ -z "${SHA_FILE}" && -f "${SOURCE_ARCHIVE}.sha256" ]]; then
     SHA_FILE="${SOURCE_ARCHIVE}.sha256"
 fi
 
-if [[ -n "${SHA_FILE}" ]]; then
-    [[ -f "${SHA_FILE}" ]] || die "checksum file not found: ${SHA_FILE}"
-    EXPECTED_SHA="$(grep -Eo '[a-fA-F0-9]{64}' "${SHA_FILE}" | head -n 1 || true)"
-    [[ -n "${EXPECTED_SHA}" ]] || die "no SHA-256 digest found in ${SHA_FILE}"
-    EXPECTED_SHA="$(printf '%s' "${EXPECTED_SHA}" | tr '[:upper:]' '[:lower:]')"
+[[ -n "${SHA_FILE}" ]] || die "No pinned engine checksum found."
 
-    ACTUAL_SHA="$(file_sha256 "${SOURCE_ARCHIVE}")" \
-        || die "cannot compute SHA-256 with shasum or sha256sum"
-    [[ "${ACTUAL_SHA}" == "${EXPECTED_SHA}" ]] \
-        || die "SHA-256 mismatch for $(basename "${SOURCE_ARCHIVE}"): expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
-    echo "==> SHA-256 verified for $(basename "${SOURCE_ARCHIVE}")"
-fi
+[[ -f "${SHA_FILE}" ]] || die "checksum file not found: ${SHA_FILE}"
+EXPECTED_SHA="$(grep -Eo '[a-fA-F0-9]{64}' "${SHA_FILE}" | head -n 1 || true)"
+[[ -n "${EXPECTED_SHA}" ]] || die "no SHA-256 digest found in ${SHA_FILE}"
+EXPECTED_SHA="$(printf '%s' "${EXPECTED_SHA}" | tr '[:upper:]' '[:lower:]')"
+
+ACTUAL_SHA="$(file_sha256 "${SOURCE_ARCHIVE}")" \
+    || die "cannot compute SHA-256 with shasum or sha256sum"
+[[ "${ACTUAL_SHA}" == "${EXPECTED_SHA}" ]] \
+    || die "SHA-256 mismatch for $(basename "${SOURCE_ARCHIVE}"): expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+echo "==> SHA-256 verified for $(basename "${SOURCE_ARCHIVE}")"
 
 # 2c. Reject corrupt archives before touching the staging tree
 echo "==> Verifying archive integrity..."
@@ -219,36 +223,33 @@ if [[ -f "${ROOT_DIR}/extensions/bidar-theme/Resources/metadata/themes/Bidar.jso
 fi
 
 # 4d. Bundle morilog/jalali into vendor runtime
-if [[ -d "${ROOT_DIR}/vendor/morilog/jalali" ]]; then
-    echo "==> Bundling morilog/jalali into standalone vendor runtime..."
-    mkdir -p "${BUILD_DIR}/vendor/morilog"
-    rm -rf "${BUILD_DIR}/vendor/morilog/jalali"
-    cp -a "${ROOT_DIR}/vendor/morilog/jalali" "${BUILD_DIR}/vendor/morilog/"
+[[ -d "${ROOT_DIR}/vendor/morilog/jalali" ]] || die "vendor/morilog/jalali is missing; run composer install."
+[[ -d "${ROOT_DIR}/vendor/beberlei/assert" ]] || die "vendor/beberlei/assert is missing; run composer install."
+echo "==> Bundling morilog/jalali into standalone vendor runtime..."
+mkdir -p "${BUILD_DIR}/vendor/morilog"
+rm -rf "${BUILD_DIR}/vendor/morilog/jalali"
+cp -a "${ROOT_DIR}/vendor/morilog/jalali" "${BUILD_DIR}/vendor/morilog/"
 
-    # Carbon / doctrine types already ship with the EspoCRM engine: never overwrite them.
-    if [[ -d "${ROOT_DIR}/vendor/nesbot/carbon" && ! -d "${BUILD_DIR}/vendor/nesbot/carbon" ]]; then
-        echo "  [OK] Bundling nesbot/carbon (not present in engine/vendor)"
-        mkdir -p "${BUILD_DIR}/vendor/nesbot"
-        cp -a "${ROOT_DIR}/vendor/nesbot/carbon" "${BUILD_DIR}/vendor/nesbot/"
-    fi
-    if [[ -d "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" && ! -d "${BUILD_DIR}/vendor/carbonphp/carbon-doctrine-types" ]]; then
-        echo "  [OK] Bundling carbonphp/carbon-doctrine-types (not present in engine/vendor)"
-        mkdir -p "${BUILD_DIR}/vendor/carbonphp"
-        cp -a "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" "${BUILD_DIR}/vendor/carbonphp/"
-    fi
+# Carbon / doctrine types already ship with the EspoCRM engine: never overwrite them.
+if [[ -d "${ROOT_DIR}/vendor/nesbot/carbon" && ! -d "${BUILD_DIR}/vendor/nesbot/carbon" ]]; then
+    echo "  [OK] Bundling nesbot/carbon (not present in engine/vendor)"
+    mkdir -p "${BUILD_DIR}/vendor/nesbot"
+    cp -a "${ROOT_DIR}/vendor/nesbot/carbon" "${BUILD_DIR}/vendor/nesbot/"
+fi
+if [[ -d "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" && ! -d "${BUILD_DIR}/vendor/carbonphp/carbon-doctrine-types" ]]; then
+    echo "  [OK] Bundling carbonphp/carbon-doctrine-types (not present in engine/vendor)"
+    mkdir -p "${BUILD_DIR}/vendor/carbonphp"
+    cp -a "${ROOT_DIR}/vendor/carbonphp/carbon-doctrine-types" "${BUILD_DIR}/vendor/carbonphp/"
+fi
 
-    # morilog/jalali requires beberlei/assert, which the EspoCRM engine does not ship.
-    if [[ -d "${ROOT_DIR}/vendor/beberlei/assert" ]]; then
-        rm -rf "${BUILD_DIR}/vendor/beberlei/assert"
-        mkdir -p "${BUILD_DIR}/vendor/beberlei"
-        cp -a "${ROOT_DIR}/vendor/beberlei/assert" "${BUILD_DIR}/vendor/beberlei/"
-        echo "  [OK] Bundling beberlei/assert"
-    else
-        die "vendor/beberlei/assert is missing; morilog/jalali requires Assert\\Assertion"
-    fi
+# morilog/jalali requires beberlei/assert, which the EspoCRM engine does not ship.
+rm -rf "${BUILD_DIR}/vendor/beberlei/assert"
+mkdir -p "${BUILD_DIR}/vendor/beberlei"
+cp -a "${ROOT_DIR}/vendor/beberlei/assert" "${BUILD_DIR}/vendor/beberlei/"
+echo "  [OK] Bundling beberlei/assert"
 
-    # Create dedicated autoload helper for Jalali, Carbon and Assert
-    cat <<'PHP' > "${BUILD_DIR}/vendor/morilog/autoload.php"
+# Create dedicated autoload helper for Jalali, Carbon and Assert
+cat <<'PHP' > "${BUILD_DIR}/vendor/morilog/autoload.php"
 <?php
 declare(strict_types=1);
 
@@ -275,11 +276,11 @@ foreach ($helperFiles as $helperFile) {
 }
 PHP
 
-    # Hook into vendor/autoload.php and prove the file was really modified
-    VENDOR_AUTOLOAD="${BUILD_DIR}/vendor/autoload.php"
-    [[ -f "${VENDOR_AUTOLOAD}" ]] || die "vendor/autoload.php is missing from the EspoCRM base archive"
+# Hook into vendor/autoload.php and prove the file was really modified
+VENDOR_AUTOLOAD="${BUILD_DIR}/vendor/autoload.php"
+[[ -f "${VENDOR_AUTOLOAD}" ]] || die "vendor/autoload.php is missing from the EspoCRM base archive"
 
-    AUTOLOAD_PATCHER="$(mktemp)"
+AUTOLOAD_PATCHER="$(mktemp)"
     cat <<'PHP' > "${AUTOLOAD_PATCHER}"
 <?php
 declare(strict_types=1);
@@ -326,26 +327,33 @@ if ($written === false || $written !== strlen($patched) || file_get_contents($fi
 echo "patched\n";
 PHP
 
-    set +e
-    AUTOLOAD_PATCH_RESULT="$(php "${AUTOLOAD_PATCHER}" "${VENDOR_AUTOLOAD}" 2>&1)"
-    AUTOLOAD_PATCH_STATUS=$?
-    set -e
+set +e
+AUTOLOAD_PATCH_RESULT="$(php "${AUTOLOAD_PATCHER}" "${VENDOR_AUTOLOAD}" 2>&1)"
+AUTOLOAD_PATCH_STATUS=$?
+set -e
 
-    rm -f "${AUTOLOAD_PATCHER}"
+rm -f "${AUTOLOAD_PATCHER}"
 
-    if [[ ${AUTOLOAD_PATCH_STATUS} -ne 0 ]]; then
-        die "could not patch vendor/autoload.php (status ${AUTOLOAD_PATCH_STATUS}): ${AUTOLOAD_PATCH_RESULT}"
-    fi
-    [[ "${AUTOLOAD_PATCH_RESULT}" == "patched" ]] \
-        || die "vendor/autoload.php patch did not report a successful modification: ${AUTOLOAD_PATCH_RESULT}"
-
-    grep -Fq "require_once __DIR__ . '/morilog/autoload.php';" "${VENDOR_AUTOLOAD}" \
-        || die "vendor/autoload.php still lacks the morilog autoloader hook after patching"
-    echo "  [OK] vendor/autoload.php hooked into vendor/morilog/autoload.php (${AUTOLOAD_PATCH_RESULT})"
-
-    php -l "${VENDOR_AUTOLOAD}" >/dev/null || die "vendor/autoload.php is not valid PHP after patching"
-    php -l "${BUILD_DIR}/vendor/morilog/autoload.php" >/dev/null || die "vendor/morilog/autoload.php is not valid PHP"
+if [[ ${AUTOLOAD_PATCH_STATUS} -ne 0 ]]; then
+    die "could not patch vendor/autoload.php (status ${AUTOLOAD_PATCH_STATUS}): ${AUTOLOAD_PATCH_RESULT}"
 fi
+[[ "${AUTOLOAD_PATCH_RESULT}" == "patched" ]] \
+    || die "vendor/autoload.php patch did not report a successful modification: ${AUTOLOAD_PATCH_RESULT}"
+
+grep -Fq "require_once __DIR__ . '/morilog/autoload.php';" "${VENDOR_AUTOLOAD}" \
+    || die "vendor/autoload.php still lacks the morilog autoloader hook after patching"
+echo "  [OK] vendor/autoload.php hooked into vendor/morilog/autoload.php (${AUTOLOAD_PATCH_RESULT})"
+
+php -l "${VENDOR_AUTOLOAD}" >/dev/null || die "vendor/autoload.php is not valid PHP after patching"
+php -l "${BUILD_DIR}/vendor/morilog/autoload.php" >/dev/null || die "vendor/morilog/autoload.php is not valid PHP"
+
+php -r '
+  require $argv[1];
+  foreach (["Morilog\\Jalali\\Jalalian", "Assert\\Assertion"] as $class) {
+    if (!class_exists($class)) { fwrite(STDERR, "missing class: $class\n"); exit(1); }
+  }
+  if (!function_exists("jdate")) { fwrite(STDERR, "missing helper: jdate\n"); exit(1); }
+' "${BUILD_DIR}/vendor/autoload.php"
 
 # 5. Build and bundle Front-Office SPA
 WEB_DIR="${ROOT_DIR}/apps/web"

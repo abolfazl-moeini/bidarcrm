@@ -1,0 +1,3 @@
+# This pins the inspected EspoCRM 10.1.4 archive.
+# If EspoCRM publishes a different official digest, replace this file deliberately.
+0beeacbd3f0d6bf591038f8e6edf5b976fcb4a89dfae2c58df64f1a0672478ab  EspoCRM-10.1.4.zip
