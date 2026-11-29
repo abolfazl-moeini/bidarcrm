@@ -1,6 +1,5 @@
 {
   "name": "bidar/bidar-crm",
-  "version": "1.0.5",
   "description": "BidarCRM - Backend Extensions and Testing Harness for EspoCRM 10.1.4",
   "type": "project",
   "license": "Unlicense",
