@@ -15,6 +15,7 @@ use Espo\Core\InjectableFactory;
 use Espo\Core\Select\SelectBuilderFactory;
 use Espo\Entities\User;
 use Espo\Modules\BidarIran\Support\PersianCsvExporter;
+use Espo\Modules\BidarSales\Support\PeriodResolver;
 use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
 
@@ -78,6 +79,7 @@ class BidarExportAction implements Action
 
         // Query entities with strict record-level ACL and bounded row limit
         $entities = [];
+        $truncated = false;
         if ($this->entityManager !== null) {
             try {
                 $query = $this->selectBuilderFactory->create()
@@ -85,10 +87,34 @@ class BidarExportAction implements Action
                     ->withStrictAccessControl()
                     ->build();
 
-                $collection = $this->entityManager
+                $builder = $this->entityManager
                     ->getRDBRepository($entityType)
-                    ->clone($query)
-                    ->limit(0, self::MAX_EXPORT_ROWS)
+                    ->clone($query);
+
+                if ($entityType === 'Opportunity') {
+                    $periodParam = method_exists($request, 'getQueryParam') ? $request->getQueryParam('period') : null;
+                    $jalaliParam = method_exists($request, 'getQueryParam') ? $request->getQueryParam('jalaliPeriod') : null;
+                    $effectivePeriod = is_string($periodParam) && trim($periodParam) !== ''
+                        ? trim($periodParam)
+                        : (is_string($jalaliParam) ? trim($jalaliParam) : null);
+                    if ($effectivePeriod !== null && $effectivePeriod !== '') {
+                        $range = (new PeriodResolver())->resolve($effectivePeriod, null, true);
+                        $periodWhere = [];
+                        if (!empty($range['dateFrom'])) {
+                            $periodWhere['createdAt>='] = $range['dateFrom'];
+                        }
+                        if (!empty($range['dateTo'])) {
+                            $periodWhere['createdAt<='] = $range['dateTo'];
+                        }
+                        if ($periodWhere !== []) {
+                            $builder->where($periodWhere);
+                        }
+                    }
+                    $builder->order('createdAt', 'DESC');
+                }
+
+                $collection = $builder
+                    ->limit(0, self::MAX_EXPORT_ROWS + 1)
                     ->sth()
                     ->find();
             } catch (Forbidden $e) {
@@ -100,6 +126,11 @@ class BidarExportAction implements Action
                     $entities[] = $entity;
                 }
             }
+
+            if (count($entities) > self::MAX_EXPORT_ROWS) {
+                $entities = array_slice($entities, 0, self::MAX_EXPORT_ROWS);
+                $truncated = true;
+            }
         }
 
         $forbiddenFields = $this->acl->getScopeForbiddenFieldList($entityType, 'read');
@@ -108,10 +139,13 @@ class BidarExportAction implements Action
         $csvContent = PersianCsvExporter::export($headers, $rows, $dateColumns);
         $filename = strtolower($entityType) . '-export-' . date('Y-m-d') . '.csv';
 
-        return ResponseComposer::empty()
+        $response = ResponseComposer::empty()
             ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
-            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
-            ->writeBody($csvContent);
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $filename . '"');
+        if ($truncated) {
+            $response->setHeader('X-Bidar-Export-Truncated', 'true');
+        }
+        return $response->writeBody($csvContent);
     }
 
     /**

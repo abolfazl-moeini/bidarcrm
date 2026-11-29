@@ -193,7 +193,9 @@ class BidarExportActionTest extends TestCase
         $factory->expects($this->once())->method('create')->willReturn($selectBuilder);
 
         $repoBuilder = $this->createMock(RDBSelectBuilder::class);
-        $repoBuilder->expects($this->once())->method('limit')->with(0, 10000)->willReturnSelf();
+        $repoBuilder->expects($this->once())->method('limit')->with(0, 10001)->willReturnSelf();
+        $repoBuilder->expects($this->once())->method('order')->with('createdAt', 'DESC')->willReturnSelf();
+        $repoBuilder->method('where')->willReturnSelf();
         $repoBuilder->expects($this->once())->method('sth')->willReturnSelf();
         $repoBuilder->expects($this->once())->method('find')->willReturn(new EntityCollection([$opp]));
         $repo = $this->createMock(RDBRepository::class);
@@ -207,6 +209,7 @@ class BidarExportActionTest extends TestCase
 
         $request = $this->createMock(Request::class);
         $request->method('getRouteParam')->with('entityType')->willReturn('Opportunity');
+        $request->method('getQueryParam')->willReturn(null);
 
         $response = $action->process($request);
 
@@ -403,5 +406,105 @@ class BidarExportActionTest extends TestCase
         [, $rows] = $action->mapEntitiesToCsvData('Contact', [$contact]);
         $this->assertSame("' =1+1", $rows[0][0]);
         $this->assertSame("'\n=CMD()", $rows[0][1]);
+    }
+
+    public function testExportOpportunityAppliesPeriodBounds(): void
+    {
+        $opp = $this->createEntityMock(['name' => 'تست دوره', 'createdAt' => '2026-10-15 12:00:00'], 'opp-p');
+
+        $user = $this->createMock(User::class);
+        $user->method('isSystem')->willReturn(false);
+
+        $acl = $this->createMock(Acl::class);
+        $acl->method('checkScope')->willReturn(true);
+        $acl->method('checkEntityRead')->willReturn(true);
+        $acl->method('getScopeForbiddenFieldList')->willReturn([]);
+
+        $query = $this->createMock(Select::class);
+        $selectBuilder = $this->createMock(SelectBuilder::class);
+        $selectBuilder->method('from')->willReturnSelf();
+        $selectBuilder->method('withStrictAccessControl')->willReturnSelf();
+        $selectBuilder->method('build')->willReturn($query);
+        $factory = $this->createMock(SelectBuilderFactory::class);
+        $factory->method('create')->willReturn($selectBuilder);
+
+        $capturedWhere = null;
+        $repoBuilder = $this->createMock(RDBSelectBuilder::class);
+        $repoBuilder->method('where')->willReturnCallback(function (array $where) use (&$capturedWhere, $repoBuilder): RDBSelectBuilder {
+            $capturedWhere = $where;
+            return $repoBuilder;
+        });
+        $repoBuilder->method('order')->willReturnSelf();
+        $repoBuilder->method('limit')->with(0, 10001)->willReturnSelf();
+        $repoBuilder->method('sth')->willReturnSelf();
+        $repoBuilder->method('find')->willReturn(new EntityCollection([$opp]));
+
+        $repo = $this->createMock(RDBRepository::class);
+        $repo->method('clone')->willReturn($repoBuilder);
+        $em = $this->createMock(EntityManager::class);
+        $em->method('getRDBRepository')->willReturn($repo);
+
+        $action = new BidarExportAction($em, $acl, $factory, $user);
+        $request = $this->createMock(Request::class);
+        $request->method('getRouteParam')->willReturn('Opportunity');
+        $request->method('getQueryParam')->willReturnCallback(
+            static fn(string $name) => $name === 'period' ? 'last_month' : ($name === 'jalaliPeriod' ? null : null)
+        );
+
+        $response = $action->process($request);
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertArrayHasKey('createdAt>=', $capturedWhere ?? []);
+        $this->assertArrayHasKey('createdAt<=', $capturedWhere ?? []);
+        $this->assertNull($response->getHeader('X-Bidar-Export-Truncated'));
+    }
+
+    public function testExportTruncationSlicesAndSetsHeader(): void
+    {
+        $entities = [];
+        for ($i = 0; $i < 10001; $i++) {
+            $entities[] = $this->createEntityMock(['name' => 'معامله ' . $i, 'createdAt' => '2026-11-01'], 'opp-' . $i);
+        }
+
+        $user = $this->createMock(User::class);
+        $user->method('isSystem')->willReturn(false);
+
+        $acl = $this->createMock(Acl::class);
+        $acl->method('checkScope')->willReturn(true);
+        $acl->method('checkEntityRead')->willReturn(true);
+        $acl->method('getScopeForbiddenFieldList')->willReturn([]);
+
+        $query = $this->createMock(Select::class);
+        $selectBuilder = $this->createMock(SelectBuilder::class);
+        $selectBuilder->method('from')->willReturnSelf();
+        $selectBuilder->method('withStrictAccessControl')->willReturnSelf();
+        $selectBuilder->method('build')->willReturn($query);
+        $factory = $this->createMock(SelectBuilderFactory::class);
+        $factory->method('create')->willReturn($selectBuilder);
+
+        $repoBuilder = $this->createMock(RDBSelectBuilder::class);
+        $repoBuilder->method('where')->willReturnSelf();
+        $repoBuilder->method('order')->willReturnSelf();
+        $repoBuilder->method('limit')->with(0, 10001)->willReturnSelf();
+        $repoBuilder->method('sth')->willReturnSelf();
+        $repoBuilder->method('find')->willReturn(new EntityCollection($entities));
+
+        $repo = $this->createMock(RDBRepository::class);
+        $repo->method('clone')->willReturn($repoBuilder);
+        $em = $this->createMock(EntityManager::class);
+        $em->method('getRDBRepository')->willReturn($repo);
+
+        $action = new BidarExportAction($em, $acl, $factory, $user);
+        $request = $this->createMock(Request::class);
+        $request->method('getRouteParam')->willReturn('Opportunity');
+        $request->method('getQueryParam')->willReturn(null);
+
+        $response = $action->process($request);
+
+        $this->assertSame('true', (string) $response->getHeader('X-Bidar-Export-Truncated'));
+        $body = (string) $response->getBody();
+        // Header row + 10000 data rows (CSV lines). Ensure truncation, not 10001 rows.
+        $this->assertStringContainsString('معامله 0', $body);
+        $this->assertStringNotContainsString('معامله 10000', $body);
     }
 }
