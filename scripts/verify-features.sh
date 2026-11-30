@@ -16,7 +16,9 @@ for f in packages/lydian-e2e/features/*.feature; do
   name=$(basename "$f")
   if [ -n "$FILTER" ] && ! echo "$name" | grep -q "$FILTER"; then continue; fi
   echo "=== $name ==="
-  if npx tsx packages/lydian-e2e/run-lydian.ts "$name" > "/tmp/verify-$name.log" 2>&1; then
+  # Scope to the promoted copy: run-lydian matches the filter against the
+  # resolved path, so prefixing avoids also running the planned duplicate.
+  if npx tsx packages/lydian-e2e/run-lydian.ts "features/$name" > "/tmp/verify-$name.log" 2>&1; then
     echo "PASS $name"; PASS=$((PASS+1))
   else
     echo "FAIL $name (see /tmp/verify-$name.log)"; FAIL=$((FAIL+1)); FAILED_LIST="$FAILED_LIST $name"

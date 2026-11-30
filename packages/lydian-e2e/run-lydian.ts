@@ -59,7 +59,9 @@ async function main() {
   const featureRoots = [featuresDir, join(featuresDir, 'planned')];
   const files = featureRoots.flatMap((root) => readdirSync(root)
     .filter((f) => f.endsWith('.feature'))
-    .filter((f) => !filter || f.includes(filter))
+    // Match against the resolved path so "features/<name>" selects only the
+    // promoted copy while a bare name still matches both copies as before.
+    .filter((f) => !filter || resolve(root, f).includes(filter))
     .map((f) => resolve(root, f)))
     .sort();
 

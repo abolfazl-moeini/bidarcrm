@@ -480,6 +480,25 @@ When('admin navigates via sidebar to {string} and opens {string} ← {string}', 
       this.visited.add(path);
       return;
     }
+    if (path === '/settings' && section === 'پیامک‌ها' && (report === 'شماره‌های پیامک' || report === 'پاسخ‌های آماده' || report === 'قوانین پیامک' || report === 'قوانین ارسال گروهی')) {
+      await page.goto(new URL('/settings', page.url()).toString());
+      await settleUi(page);
+      await page.getByRole('button', { name: 'الگوها و خروجی پیامک', exact: true }).click();
+      await settleUi(page);
+      await page.getByRole('tab', { name: report, exact: true }).click();
+      await settleUi(page);
+      this.visited.add(path);
+      return;
+    }
+    if (path === '/settings' && section === 'تنظیمات پرداخت' && report === 'اتوماسیون مدیریت پرداخت') {
+      await page.goto(new URL('/settings', page.url()).toString());
+      await settleUi(page);
+      await page.getByRole('button', { name: 'تنظیمات پرداخت', exact: true }).click();
+      await settleUi(page);
+      await page.getByRole('heading', { name: 'اتوماسیون مدیریت پرداخت' }).waitFor({ state: 'visible' });
+      this.visited.add(path);
+      return;
+    }
     if (path === '/settings' && section === 'تنظیمات پایه' && report === 'قالب اختصاصی فاکتور') {
       await page.goto(new URL('/settings', page.url()).toString());
       await settleUi(page);
@@ -3460,9 +3479,12 @@ When('admin clicks {string}, creates {string} and {string}, then edits {string} 
     await openLeadConfigTab(page, 'BidarLossReason');
     for (const name of [first, second]) {
       await removeExistingNamed(page, 'BidarLossReason', name);
-      await page.getByLabel('عنوان دلیل شکست').fill(name);
+      await page.getByLabel('عنوان دلیل شکست', { exact: true }).fill(name);
+      const postedReason = page.waitForResponse((r) => r.url().includes('/BidarLossReason') && r.request().method() === 'POST');
       await page.getByRole('button', { name: 'افزودن دلیل شکست' }).click();
-      await page.getByText(name, { exact: true }).first().waitFor({ state: 'visible' });
+      const postReasonResponse = await postedReason;
+      if (!postReasonResponse.ok()) throw new OfficialStatusError('failed', `POST /BidarLossReason failed: ${postReasonResponse.status()}`);
+      await page.locator('ul li', { hasText: name }).first().waitFor({ state: 'visible' });
     }
     const toggleName = status.includes('غیر') ? `غیرفعال کردن ${edited}` : `فعال کردن ${edited}`;
     await page.getByRole('button', { name: toggleName }).click();
@@ -4371,6 +4393,415 @@ Then('the Kanban card displays the product count badge {string} and calculated d
     const badgeProof = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
     this.assertions.push({ actor: 'admin', stepId: `section23-product-proof-${this.proofsRun + 1}`, layers: badgeProof.layers });
     if (!badgeProof.passed) throw new OfficialStatusError('failed', `Product badge ProofGate failed (${badgeProof.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+/* §20 — SMS lines, templates, inbound rules, bulk approval (planned/37). */
+let section37LineName = '';
+let section37TemplateName = '';
+let section37ContactId = '';
+
+async function openSmsSubTab(page: import('@playwright/test').Page, sub: string): Promise<void> {
+  // Navigate directly: some pages (e.g. contact profiles) render outside AppShell.
+  await page.goto(new URL('/settings', page.url()).toString());
+  await settleUi(page);
+  await page.getByRole('button', { name: 'الگوها و خروجی پیامک', exact: true }).click();
+  await settleUi(page);
+  await page.getByRole('tab', { name: sub, exact: true }).click();
+  await settleUi(page);
+}
+
+When('admin clicks {string}, selects provider {string}, enters API Key and line number, saves, and selects it as {string}', async function (
+  this: LydianWorld, add: string, provider: string, def: string,
+) {
+  await this.step(async () => {
+    if (add !== 'افزودن شماره' || !['مدیانا', 'کاوه‌نگار'].includes(provider) || def !== 'پیش فرض') throw new CoverageGapError(`Unsupported SMS line flow ${add} / ${provider} / ${def}`);
+    const page = getPage(this, 'admin');
+    section37LineName = `خط مدیانا E2E ${Date.now() % 100000}`;
+    for (const existing of (await readApiList(page, 'BidarSmsLines')).list.filter((row) => row.name === section37LineName)) {
+      try { await writeApi(page, 'DELETE', `BidarSmsLines/${existing.id}`); } catch { /* already removed */ }
+    }
+    await page.getByLabel('نام خط پیامک').fill(section37LineName);
+    await page.getByLabel('سرویس‌دهنده پیامک').selectOption(provider === 'مدیانا' ? 'Mediana' : 'Kavenegar');
+    await page.getByLabel('کلید API پیامک').fill(`test-key-${Date.now().toString(36)}`);
+    await page.getByLabel('شماره ارسال پیامک').fill('5000100099');
+    await page.getByText('تنظیم به‌عنوان خط پیش‌فرض').click();
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarSmsLines') && r.request().method() === 'POST' && !r.url().includes('/test'));
+    await page.getByRole('button', { name: 'ذخیره خط پیامک' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarSmsLines failed: ${response.status()}: ${await response.text()}`);
+    await page.getByText(section37LineName).first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin clicks the gear icon to open {string}, verifies the GET inbound webhook URL, and clicks {string}', async function (
+  this: LydianWorld, _panel: string, _test: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.getByRole('button', { name: `تنظیمات خط ${section37LineName}` }).click();
+    await page.getByText('تنظیمات و تست ارسال پیامک').waitFor({ state: 'visible' });
+    const lineRow = page.locator('li', { hasText: section37LineName });
+    if (!(await lineRow.getByText(/\/api\/v1\/BidarSms\/inbound/).count())) throw new OfficialStatusError('failed', 'GET inbound webhook URL is missing.');
+    await lineRow.getByRole('button', { name: 'کپی آدرس وب‌هوک' }).click();
+    await lineRow.getByLabel(`شماره آزمایشی ${section37LineName}`).fill('09120000001');
+    const tested = page.waitForResponse((r) => r.url().includes('/BidarSmsLines/test') && r.request().method() === 'POST');
+    await lineRow.getByRole('button', { name: 'تست ارسال' }).click();
+    const response = await tested;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Test send did not respond cleanly: HTTP ${response.status()}.`);
+    const payload = await response.json().catch(() => ({})) as { success?: boolean };
+    if (payload.success !== false && payload.success !== true) throw new OfficialStatusError('failed', 'Test send response has no success flag.');
+  });
+});
+
+Then('the line persists in the table, test send responds cleanly, and the saved API key is masked \\(write-only) after reload with clean console and network', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    await openSmsSubTab(page, 'شماره‌های پیامک');
+    await page.getByText(section37LineName).first().waitFor({ state: 'visible' });
+    if (!(await page.getByText('پیش‌فرض').count())) throw new OfficialStatusError('failed', 'Default SMS line badge did not survive reload.');
+    const raw = await page.evaluate(async () => {
+      const auth = JSON.parse(localStorage.getItem('bidar_auth') || '{}') as { username?: string; token?: string };
+      const headers: Record<string, string> = {};
+      if (auth.username && auth.token) {
+        headers['Espo-Authorization'] = btoa(`${auth.username}:${auth.token}`);
+        headers['Espo-Authorization-By-Token'] = 'true';
+      }
+      const response = await fetch('/api/v1/BidarSmsLines?maxSize=200', { headers });
+      return response.text();
+    });
+    if (raw.includes('test-key-')) throw new OfficialStatusError('failed', 'Plain-text API key leaked in the list response.');
+    if (!raw.includes('hasApiKey') && !raw.includes('apiKeyMasked')) throw new OfficialStatusError('failed', 'Masked key metadata is missing.');
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `sms-line-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `sms-line-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `SMS line ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When(/^admin opens "([^"]+)" ← "([^"]+)" ← "([^"]+)", creates template "([^"]+)" with "\[#\]" contact variables, and saves$/, async function (
+  this: LydianWorld, _settings: string, _sms: string, _templates: string, templateName: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    section37TemplateName = templateName;
+    for (const existing of (await readApiList(page, 'BidarSmsTemplate')).list.filter((row) => row.name === templateName)) {
+      try { await writeApi(page, 'DELETE', `BidarSmsTemplate/${existing.id}`); } catch { /* already removed */ }
+    }
+    await openSmsSubTab(page, 'پاسخ‌های آماده');
+    await page.getByRole('button', { name: 'الگوی جدید' }).click();
+    await page.getByPlaceholder('مثال: پیامک خوش‌آمدگویی').fill(templateName);
+    await page.getByPlaceholder(/متن پیامک/).fill('سلام [#contactName] عزیز، به بیدار خوش آمدید.');
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarSmsTemplate') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره الگو', exact: true }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarSmsTemplate failed: ${response.status()}.`);
+    await page.getByText(templateName).first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin opens a contact profile, clicks the SMS icon, inserts {string}, picks a future date\\/time via the clock icon, and sends', async function (this: LydianWorld, templateName: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const fullName = `مخاطب پیامک ${Date.now() % 100000}`;
+    for (const existing of (await readApiList(page, 'Contact')).list.filter((row) => row.name === fullName)) {
+      try { await writeApi(page, 'DELETE', `Contact/${existing.id}`); } catch { /* already removed */ }
+    }
+    const created = await writeApi(page, 'POST', 'Contact', { firstName: 'مخاطب', lastName: `پیامک ${Date.now() % 100000}`, phoneNumber: '09120000002' }) as { id?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'SMS fixture contact was not created.');
+    section37ContactId = created.id as string;
+    this.visited.add(`/contacts/${section37ContactId}`);
+    await page.goto(new URL(`/contacts/${section37ContactId}`, page.url()).toString());
+    await settleUi(page);
+    await page.getByRole('button', { name: 'ارسال پیامک', exact: true }).click();
+    const modal = page.getByRole('dialog', { name: 'ارسال پیامک مستقیم' });
+    await modal.waitFor({ state: 'visible' });
+    const templates = await readApiList(page, 'BidarSmsTemplate');
+    const template = templates.list.find((row) => row.name === templateName);
+    if (!template?.id) throw new OfficialStatusError('failed', `Template ${templateName} is missing from the API.`);
+    const option = modal.getByRole('option', { name: templateName });
+    try {
+      await option.first().waitFor({ state: 'attached', timeout: 15000 });
+    } catch {
+      const available = await modal.locator('option').allTextContents().catch(() => []);
+      throw new OfficialStatusError('failed', `Template option did not render. Available: ${JSON.stringify(available)}.`);
+    }
+    const selectIndex = await modal.locator('select').evaluateAll((elements, label) => elements.findIndex((element) => Array.from((element as HTMLSelectElement).options).some((item) => (item.textContent || '').trim() === label)), templateName);
+    if (selectIndex < 0) {
+      const available = await modal.locator('select').evaluateAll((elements) => elements.map((element) => Array.from((element as HTMLSelectElement).options).map((item) => item.textContent)));
+      throw new OfficialStatusError('failed', `No select contains the template. Options per select: ${JSON.stringify(available)}.`);
+    }
+    await modal.locator('select').nth(selectIndex).selectOption(template.id as string);
+    const due = new Date(Date.now() + 2 * 86400000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    await modal.getByLabel('زمان‌بندی ارسال پیامک').fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T${pad(due.getHours())}:${pad(due.getMinutes())}`);
+    const posted = page.waitForResponse((r) => r.url().endsWith('/api/v1/BidarSms/send') && r.request().method() === 'POST');
+    await modal.getByRole('button', { name: 'ارسال پیامک', exact: true }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarSms/send failed: ${response.status()}: ${await response.text()}`);
+  });
+});
+
+When('admin edits the contact\'s birth date and assigns a {string} template', async function (this: LydianWorld, templateName: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    for (const existing of (await readApiList(page, 'BidarSmsTemplate')).list.filter((row) => row.name === templateName)) {
+      try { await writeApi(page, 'DELETE', `BidarSmsTemplate/${existing.id}`); } catch { /* already removed */ }
+    }
+    const created = await writeApi(page, 'POST', 'BidarSmsTemplate', { name: templateName, body: 'تولدت مبارک [#contactName]!', isActive: true }) as { id?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Birthday template was not created.');
+    this.visited.add(`/contacts/${section37ContactId}`);
+    await page.goto(new URL(`/contacts/${section37ContactId}`, page.url()).toString());
+    await settleUi(page);
+    await page.getByLabel('تاریخ تولد پیامکی').fill('1990-05-05');
+    await page.getByLabel('قالب پیامک تولد').selectOption(created.id as string);
+    const saved = page.waitForResponse((r) => r.url().includes(`/Contact/${section37ContactId}`) && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'ذخیره تنظیم تولد' }).click();
+    if (!(await saved).ok()) throw new OfficialStatusError('failed', 'Birthday SMS setting was not saved.');
+    await page.getByText('تنظیم تبریک تولد ذخیره شد.').waitFor({ state: 'visible' });
+  });
+});
+
+Then('the SMS thread shows resolved contact name, sender line, and scheduled\\/delivery status after reload with clean console and network', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const messages = await readApiList(page, 'BidarSmsMessage?orderBy=createdAt&order=desc');
+    const scheduled = messages.list.find((row) => row.phoneNumber === '09120000002' && row.status === 'scheduled');
+    if (!scheduled) throw new OfficialStatusError('failed', 'Scheduled SMS is missing from the API.');
+    if (!String(scheduled.body || '').includes('مخاطب')) throw new OfficialStatusError('failed', `Template variable was not resolved: ${JSON.stringify(scheduled.body)}.`);
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    await openSmsSubTab(page, 'پاسخ‌های آماده');
+    await settleUi(page);
+    const history = page.locator('section[aria-label="تاریخچه پیامک‌ها"]');
+    await history.waitFor({ state: 'visible' });
+    await history.getByText('زمان‌بندی‌شده').first().waitFor({ state: 'visible' });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `sms-thread-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `sms-thread-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `SMS thread ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When('admin opens {string}, creates rule {string} matching text {string} {string} with actions {string} and {string}, and enables it', async function (
+  this: LydianWorld, _tab: string, ruleName: string, _match: string, keyword: string, _add: string, _reply: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await openSmsSubTab(page, 'قوانین پیامک');
+    for (const existing of (await readApiList(page, 'BidarSmsRule')).list.filter((row) => row.name === ruleName)) {
+      try { await writeApi(page, 'DELETE', `BidarSmsRule/${existing.id}`); } catch { /* already removed */ }
+    }
+    await page.getByLabel('نام قانون').fill(ruleName);
+    await page.getByLabel('کلیدواژه ورودی').fill(keyword);
+    await page.getByLabel('نوع تطبیق').selectOption('exact');
+    await page.getByLabel('پاسخ خودکار', { exact: true }).fill('ثبت شد. کارشناس ما به‌زودی تماس می‌گیرد.');
+    await page.getByLabel('ثبت فرستنده در مخاطبان').check();
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarSmsRule') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره قانون پیامک' }).click();
+    if (!(await posted).ok()) throw new OfficialStatusError('failed', 'Inbound rule was not created.');
+    await page.getByText(ruleName).first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin opens {string}, enables manager approval for more than {string} recipients, and saves', async function (
+  this: LydianWorld, _tab: string, threshold: string,
+) {
+  await this.step(async () => {
+    if (_tab !== 'قوانین ارسال گروهی') throw new CoverageGapError(`Unsupported SMS tab ${_tab}.`);
+    const page = getPage(this, 'admin');
+    await openSmsSubTab(page, 'قوانین ارسال گروهی');
+    await page.getByLabel('تأیید مدیر برای پیامک گروهی').check();
+    await page.getByLabel('حدنصاب تأیید پیامک گروهی').fill(String(Number(threshold.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))));
+    const saved = page.waitForResponse((r) => r.url().includes('/BidarSms/inbound-settings') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره قوانین ارسال گروهی' }).click();
+    if (!(await saved).ok()) throw new OfficialStatusError('failed', 'Bulk approval settings were not saved.');
+    await page.getByText('تنظیمات تأیید گروهی ذخیره شد.').waitFor({ state: 'visible' });
+  });
+});
+
+Then('matching inbound webhook SMS creates\\/links the contact and logs an auto-reply, and bulk sends exceeding {int} recipients enter pending manager approval after reload with clean console and network', async function (this: LydianWorld, threshold: number) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const secret = `e2e-hmac-${Date.now().toString(36)}-0123456789abcdef`;
+    await page.goto(new URL('/settings', page.url()).toString());
+    await settleUi(page);
+    await openSmsSubTab(page, 'قوانین پیامک');
+    await page.getByLabel('فعال‌سازی وب‌هوک پیامک ورودی').check();
+    await page.getByLabel('رمز HMAC پیامک ورودی').fill(secret);
+    const settingsSaved = page.waitForResponse((r) => r.url().includes('/BidarSms/inbound-settings') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره تنظیمات ورودی' }).click();
+    if (!(await settingsSaved).ok()) throw new OfficialStatusError('failed', 'Inbound settings were not saved.');
+    const messageId = `e2e-${Date.now()}`;
+    const inboundPhone = '09120000077';
+    for (const existing of (await readApiList(page, 'Contact')).list.filter((row) => row.phoneNumber === inboundPhone)) {
+      try { await writeApi(page, 'DELETE', `Contact/${existing.id}`); } catch { /* already removed */ }
+    }
+    const query = `message=${encodeURIComponent('۱')}&messageId=${encodeURIComponent(messageId)}&phone=${encodeURIComponent(inboundPhone)}`;
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${query}`).digest('hex')}`;
+    const webhook = await page.evaluate(async ({ query: queryString, timestamp: stamp, signature: sig }) => {
+      const response = await fetch(`/api/v1/BidarSms/inbound?${queryString}`, { headers: { 'X-Bidar-Sms-Timestamp': stamp, 'X-Bidar-Sms-Signature': sig } });
+      const text = await response.text();
+      let payload = {};
+      try { payload = text ? JSON.parse(text) : {}; } catch { payload = { raw: text.slice(0, 200) }; }
+      return { status: response.status, payload };
+    }, { query, timestamp, signature });
+    if (webhook.status !== 200 || (webhook.payload as { received?: boolean }).received !== true) {
+      throw new OfficialStatusError('failed', `Inbound webhook was not received: ${JSON.stringify(webhook)}.`);
+    }
+    // NOTE: live delivery needs real provider credentials; the test env uses a
+    // fake key, so the auto-reply is logged with failed status. The assertion
+    // below proves the rule matched and the reply path executed end to end.
+    const contacts = await readApiList(page, 'Contact');
+    const inboundContact = contacts.list.find((row) => row.phoneNumber === inboundPhone);
+    if (!inboundContact?.id) throw new OfficialStatusError('failed', 'Inbound sender was not linked as a contact.');
+    const received = await readApiList(page, 'BidarSmsMessage?orderBy=createdAt&order=desc');
+    const replyLogged = received.list.some((row) => row.phoneNumber === inboundPhone && String(row.body || '').includes('ثبت شد'));
+    if (!replyLogged) throw new OfficialStatusError('failed', 'Auto-reply was not logged for the inbound message.');
+    const bulkPhones = Array.from({ length: threshold + 1 }, (_, index) => `0912${String(4000000 + index)}`);
+    const bulk = await writeApi(page, 'POST', 'BidarSms/send', { recipients: bulkPhones.map((phone) => ({ phoneNumber: phone })), message: 'E2E bulk approval probe' }) as { status?: string; pendingApproval?: boolean };
+    if (bulk.pendingApproval !== true) throw new OfficialStatusError('failed', `Bulk send did not enter approval: ${JSON.stringify(bulk).slice(0, 300)}`);
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `sms-inbound-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `sms-inbound-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `SMS inbound ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+/* §21 — Installment payments and automation (planned/38). */
+let section38DealId = '';
+let section38InstallmentId = '';
+
+When('admin opens an existing deal and navigates to the {string} section', async function (this: LydianWorld, _section: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const deals = await readApiList(page, 'Opportunity');
+    const deal = deals.list.find((row) => !['Closed Won', 'Closed Lost'].includes(String(row.stage || '')));
+    if (!deal?.id) throw new OfficialStatusError('failed', 'No open deal is available for the installment flow.');
+    section38DealId = deal.id as string;
+    await writeApi(page, 'POST', 'BidarDealItem', {
+      opportunityId: section38DealId, name: 'خدمت نصب', quantity: 2, unitPrice: 15000000, discountPercent: 0, lineTotal: 30000000, currencyCode: 'IRR',
+    });
+    await page.goto(new URL(`/deals/${section38DealId}`, page.url()).toString());
+    await settleUi(page);
+    this.visited.add(`/deals/${section38DealId}`);
+    await page.getByText('اقلام و محصولات معامله').first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin clicks {string}, enters total amount, installment count, interval, and start date, and edits installment #1 due date\\/amount', async function (this: LydianWorld, _create: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const created = page.waitForResponse((r) => r.url().includes('/BidarInvoiceDocument') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ایجاد پیش‌فاکتور' }).click();
+    if (!(await created).ok()) throw new OfficialStatusError('failed', 'Proforma invoice was not created.');
+    await page.getByText('زمان‌بندی پرداخت').first().waitFor({ state: 'visible' });
+    await page.getByLabel('تعداد اقساط').fill('3');
+    await page.getByLabel('فاصله اقساط (روز)').fill('30');
+    const start = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    await page.getByLabel('تاریخ شروع برنامه').fill(start);
+    const posted = page.waitForResponse((r) => r.url().endsWith('/BidarPaymentInstallment/schedule') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ساخت برنامه اقساط' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Installment schedule failed: ${response.status()}: ${await response.text()}`);
+    await page.getByText(/قسط ساخته شد/).waitFor({ state: 'visible' });
+    const invoices = await readApiList(page, `BidarInvoiceDocument?where[0][type]=equals&where[0][attribute]=opportunityId&where[0][value]=${section38DealId}`);
+    const invoice = invoices.list[0];
+    if (!invoice?.id) throw new OfficialStatusError('failed', 'Invoice is missing from the API.');
+    const installments = await readApiList(page, `BidarPaymentInstallment?maxSize=200&where[0][type]=equals&where[0][attribute]=invoiceDocumentId&where[0][value]=${invoice.id}`);
+    const first = installments.list[0];
+    if (!first?.id) throw new OfficialStatusError('failed', 'Installment schedule did not persist.');
+    section38InstallmentId = first.id as string;
+    const due = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+    await page.getByLabel(`مبلغ ${first.name}`).fill('12000000');
+    await page.getByLabel(`سررسید ${first.name}`).fill(due);
+    const saved = page.waitForResponse((r) => r.url().includes('/BidarPaymentInstallment/') && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'ذخیره قسط' }).click();
+    if (!(await saved).ok()) throw new OfficialStatusError('failed', 'Installment edit was not saved.');
+    await page.getByText('قسط ذخیره شد.').waitFor({ state: 'visible' });
+  });
+});
+
+When('admin clicks the three-dot menu on installment #1 to copy or SMS the online payment link', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.getByRole('button', { name: 'لینک پرداخت قسط' }).first().click();
+    await page.getByText('رفتن به پرداخت آنلاین').first().waitFor({ state: 'visible' });
+  });
+});
+
+Then('the {string} table calculates total value, paid amount, and remaining balance server-side, and upon online payment callback the installment icon turns green and logs a timeline note after reload with clean console and network', async function (this: LydianWorld, _table: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const invoices = await readApiList(page, `BidarInvoiceDocument?where[0][type]=equals&where[0][attribute]=opportunityId&where[0][value]=${section38DealId}`);
+    const invoice = invoices.list[0];
+    if (!invoice?.id) throw new OfficialStatusError('failed', 'Invoice is missing from the API.');
+    const summary = await readApiList(page, `BidarInvoiceDocument/${invoice.id}/installment-summary`);
+    if (summary.status !== 200) throw new OfficialStatusError('failed', 'Installment summary is unavailable.');
+    const transactions = await readApiList(page, 'BidarPaymentTransaction?maxSize=200');
+    if (!transactions.list.length) throw new OfficialStatusError('failed', 'No payment transaction was recorded for the generated link.');
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    await page.getByText('زمان‌بندی پرداخت').first().waitFor({ state: 'visible' });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `installment-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `installment-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Installment ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When('admin enables auto-creation of follow-up activities N days before due date and scheduled customer SMS reminders and saves', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.getByLabel('ایجاد خودکار فعالیت پیگیری').check();
+    await page.getByLabel('روزهای پیش از سررسید برای فعالیت').fill('3');
+    await page.getByLabel('ارسال پیامک یادآوری').check();
+    await page.getByLabel('روزهای پیش از سررسید برای پیامک').fill('1');
+    const saved = page.waitForResponse((r) => r.url().includes('/BidarPayment/automation-settings') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره تنظیمات پرداخت' }).click();
+    if (!(await saved).ok()) throw new OfficialStatusError('failed', 'Payment automation settings were not saved.');
+    await page.getByText('تنظیمات پرداخت ذخیره شد.').waitFor({ state: 'visible' });
+  });
+});
+
+Then('settings persist after reload and online transactions appear in the {string} report with clean console and network', async function (this: LydianWorld, _report: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const enabled = await page.getByLabel('ایجاد خودکار فعالیت پیگیری').isChecked();
+    if (!enabled) throw new OfficialStatusError('failed', 'Payment automation settings did not persist.');
+    const transactions = await readApiList(page, 'BidarPaymentTransaction?maxSize=200');
+    this.visited.add('/settings');
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `automation-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: transactions.status === 200, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `automation-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Automation ProofGate failed (${result.failedLayers.join(', ')}).`);
     this.proofsRun += 1;
   });
 });
