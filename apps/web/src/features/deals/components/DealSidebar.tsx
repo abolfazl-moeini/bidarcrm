@@ -23,12 +23,15 @@ import {
   Clock,
   ClipboardList,
   Plus,
+  MessageCircle,
+  Copy,
 } from 'lucide-react';
 import { Opportunity, PipelineStage } from '../../../types/espocrm';
 import { formatCurrencyCodeAmount } from '../../../lib/currency';
 import { formatJalaliDate } from '../../../lib/jalali';
 import { RottenBadge } from '../../kanban/components/RottenBadge';
 import { apiClient } from '../../../lib/api-client';
+import { CustomFieldValuesEditor } from './CustomFieldValuesEditor';
 
 type SidebarCard = { id: string; name: string; cardType: string; status: string; priority: string };
 
@@ -61,6 +64,18 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
   const [newCardPriority, setNewCardPriority] = useState('Normal');
   const [cardError, setCardError] = useState('');
   const [cardSaving, setCardSaving] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
+  const copyEmail = async () => {
+    if (!deal.contactEmail) return;
+    try {
+      await window.navigator.clipboard.writeText(deal.contactEmail);
+      setEmailCopied(true);
+      window.setTimeout(() => setEmailCopied(false), 2000);
+    } catch {
+      setCardError('کپی ایمیل ناموفق بود.');
+    }
+  };
+  const whatsappNumber = (deal.contactPhone || '').replace(/\D/g, '').replace(/^0/, '98');
   const loadSidebarCards = async () => {
     try {
       const response = await apiClient.get<{ list: SidebarCard[] }>(
@@ -226,6 +241,33 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
             <span className="font-mono truncate">{deal.contactEmail}</span>
           </a>
         )}
+        {(deal.contactPhone || deal.contactEmail) && (
+          <div className="flex flex-wrap gap-1.5" aria-label="اقدامات سریع ارتباطی">
+            {deal.contactPhone && (
+              <a
+                href={`https://wa.me/${whatsappNumber}`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="گفتگو در واتساپ"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-[11px] font-semibold hover:bg-emerald-600/20 transition"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>واتساپ</span>
+              </a>
+            )}
+            {deal.contactEmail && (
+              <button
+                type="button"
+                onClick={() => void copyEmail()}
+                aria-label="کپی ایمیل"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-semibold hover:text-slate-900 dark:hover:text-slate-100 transition"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{emailCopied ? 'کپی شد' : 'کپی ایمیل'}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 4. Stage Action Buttons */}
@@ -299,6 +341,11 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
         ) : (
           <p className="text-[11px] text-slate-400">هنوز کارتی برای این معامله ثبت نشده است.</p>
         )}
+      </div>
+
+      {/* 6. Custom fields (§10) */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+        <CustomFieldValuesEditor entityType="Opportunity" recordId={deal.id} />
       </div>
     </div>
   );

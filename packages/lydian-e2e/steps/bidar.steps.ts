@@ -4014,3 +4014,64 @@ Then('deals exceeding rotten threshold render with gray indicator \\(clearing up
     this.proofsRun += 1;
   });
 });
+
+/* §10 — Custom fields sub-tabs and DealSidebar quick actions (planned/27). */
+When('admin opens {string} tab, selects {string} sub-tab, and clicks {string}', async function (this: LydianWorld, tab: string, sub: string, create: string) {
+  await this.step(async () => {
+    if (!tab.includes('فیلد') || sub !== 'معاملات' || create !== 'ایجاد فیلد جدید') throw new CoverageGapError(`Unsupported custom-field navigation ${tab} / ${sub} / ${create}.`);
+    const page = getPage(this, 'admin');
+    await page.locator('a[href="/settings"]').first().click();
+    await settleUi(page);
+    this.visited.add('/settings');
+    await page.getByRole('button', { name: 'فیلدهای سفارشی' }).click();
+    await settleUi(page);
+    await page.getByRole('tab', { name: 'معاملات', exact: true }).click();
+    await settleUi(page);
+    await page.getByRole('button', { name: 'ایجاد فیلد جدید' }).click();
+    await page.getByLabel('عنوان فیلد').waitFor({ state: 'visible' });
+  });
+});
+
+let section27FieldKey = '';
+
+When('admin creates single-select field {string} with options {string}, {string} and checks {string}', async function (
+  this: LydianWorld, fieldName: string, firstOption: string, secondOption: string, _sidebar: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    section27FieldKey = `customPayType${Date.now().toString(36)}`;
+    const fieldKey = section27FieldKey;
+    for (const existing of (await readApiList(page, 'BidarCustomField')).list.filter((row) => row.label === fieldName)) {
+      try { await writeApi(page, 'DELETE', `BidarCustomField/${existing.id}`); } catch { /* already removed */ }
+    }
+    await page.getByLabel('عنوان فیلد').fill(fieldName);
+    await page.getByLabel('کلید فیلد').fill(fieldKey);
+    await page.getByLabel('نوع فیلد').selectOption('enum');
+    await page.getByLabel('گزینه‌ها').fill(`${firstOption}\n${secondOption}`);
+    await page.getByLabel('نمایش در پرونده').check();
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarCustomField') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'افزودن فیلد سفارشی' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarCustomField failed with HTTP ${response.status()}: ${await response.text()}`);
+    await page.locator('ul li', { hasText: fieldName }).first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin edits custom field {string} to {string} in DealSidebar and saves', async function (this: LydianWorld, fieldName: string, value: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!latestCreatedDealId) throw new OfficialStatusError('failed', 'No deal was created before editing its custom field.');
+    await page.goto(new URL(`/deals/${encodeURIComponent(latestCreatedDealId)}`, page.url()).toString());
+    await settleUi(page);
+    this.visited.add(`/deals/${latestCreatedDealId}`);
+    const sidebar = page.locator('section[aria-label="فیلدهای سفارشی"]');
+    await sidebar.waitFor({ state: 'visible' });
+    await sidebar.getByLabel(fieldName).selectOption(value);
+    const saved = page.waitForResponse((r) => r.url().includes('/BidarCustomFieldValue/') && r.request().method() === 'POST');
+    await sidebar.getByRole('button', { name: 'ذخیره فیلدهای سفارشی' }).click();
+    const response = await saved;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Custom field save failed with HTTP ${response.status()}.`);
+    const stored = await readApiList(page, `BidarCustomFieldValue/Opportunity/${latestCreatedDealId}`);
+    if (!stored.list.some((row) => row.value === value)) throw new OfficialStatusError('failed', `Custom field value did not persist: ${JSON.stringify(stored.list)}.`);
+  });
+});

@@ -23,6 +23,8 @@ import { QuickLogBar, LogType, QuickLogBarExtra } from '../features/deals/compon
 import { DealTimeline } from '../features/deals/components/DealTimeline';
 import { LossReasonModal } from '../features/deals/components/LossReasonModal';
 import { DealItemsPanel } from '../features/deals/components/DealItemsPanel';
+import { InvoicePanel } from '../features/deals/components/InvoicePanel';
+import { RecordHistory } from '../features/history/RecordHistory';
 import { isItemPinned, togglePinItem } from '../lib/pinned';
 import { toPersianDigits } from '../lib/currency';
 
@@ -51,6 +53,21 @@ export const DealDetailPage: React.FC<DealDetailPageProps> = ({ dealId, onBack }
   const dealQuery = useQuery<Opportunity>({
     queryKey: queryKeys.deals.detail(dealId),
     queryFn: () => apiClient.get<Opportunity>(`/Opportunity/${dealId}`),
+  });
+  const customerDiscountQuery = useQuery<{ customerDiscountPercent?: number }>({
+    queryKey: ['dealCustomerDiscount', dealQuery.data?.contactId, dealQuery.data?.accountId],
+    enabled: Boolean(dealQuery.data?.contactId || dealQuery.data?.accountId),
+    queryFn: async () => {
+      let contactDiscount = 0;
+      if (dealQuery.data?.contactId) {
+        try { contactDiscount = Number((await apiClient.get<{ customerDiscountPercent?: number }>(`/Contact/${encodeURIComponent(dealQuery.data.contactId)}`)).customerDiscountPercent || 0); } catch { /* Fall back to account discount when contact is not readable. */ }
+      }
+      if (contactDiscount > 0) return { customerDiscountPercent: contactDiscount };
+      if (dealQuery.data?.accountId) {
+        try { return await apiClient.get<{ customerDiscountPercent?: number }>(`/Account/${encodeURIComponent(dealQuery.data.accountId)}`); } catch { /* No discount is applied if the linked account is not readable. */ }
+      }
+      return { customerDiscountPercent: contactDiscount };
+    },
   });
 
   // 2. Fetch Deal Interaction Stream
@@ -531,10 +548,13 @@ export const DealDetailPage: React.FC<DealDetailPageProps> = ({ dealId, onBack }
             dealName={deal.name}
           />
 
+          <InvoicePanel dealId={dealId} dealName={deal.name} dealAmount={deal.amount} customerDiscountPercent={customerDiscountQuery.data?.customerDiscountPercent || 0} />
+
           <DealTimeline notes={localNotes} />
+          <RecordHistory entityType="Opportunity" recordId={dealId} />
         </div>
 
-        {/* Right Column: Deal Summary & Actions Sidebar (Takes 1/3 width) */}
+        {/* Right Column: Deal Summary & Actions Sidebar (Takes 1/3 width, hosts §10 custom fields) */}
         <div className="order-1 lg:order-2">
           <DealSidebar
             deal={deal}
