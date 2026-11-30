@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Note } from '../../../types/espocrm';
 import { formatJalaliDate } from '../../../lib/jalali';
+import { renderPostWithMentions } from '../../../lib/mentions';
 
 export interface DealTimelineProps {
   notes: Note[];
@@ -117,7 +118,7 @@ export const DealTimeline: React.FC<DealTimelineProps> = ({ notes, className = '
 
                 {contentText && (
                   <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
-                    {contentText}
+                    {renderPostWithMentions(contentText)}
                   </p>
                 )}
               </div>

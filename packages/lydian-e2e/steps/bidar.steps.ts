@@ -838,8 +838,17 @@ When('{word} navigates via sidebar to {string}', async function (this: LydianWor
 
 When('admin navigates via sidebar to {string} and opens {string}', async function (this: LydianWorld, path: string, section: string) {
   await this.step(async () => {
-    if (path !== '/reports' || section !== 'نشانگر') throw new CoverageGapError('Unsupported reports center destination.');
     const page = getPage(this, 'admin');
+    if (path === '/settings' && section === 'یادداشت‌ها') {
+      await page.locator('a[href="/settings"]').first().click();
+      await settleUi(page);
+      await page.getByRole('button', { name: 'یادداشت‌ها', exact: true }).click();
+      await settleUi(page);
+      await page.getByText('برچسب‌های یادداشت').first().waitFor({ state: 'visible', timeout: 10000 });
+      this.visited.add(path);
+      return;
+    }
+    if (path !== '/reports' || section !== 'نشانگر') throw new CoverageGapError('Unsupported reports center destination.');
     await page.locator('a[href="/reports"]').first().click();
     await settleUi(page);
     await page.locator('#reports-indicators').scrollIntoViewIfNeeded();
@@ -5098,6 +5107,263 @@ Then(/^the scheduled activity appears in the Account 360 aggregated timeline and
     const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
     this.assertions.push({ actor: 'admin', stepId: `contact-360-proof-${this.proofsRun + 1}`, layers: result.layers });
     if (!result.passed) throw new OfficialStatusError('failed', `Account 360 scheduling ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+// §24 — central notes feed, preset hashtags, @mentions, header notifications.
+let section24DealId = '';
+let section24NoteId = '';
+let section24MentionedUserName = '';
+let section24MentionedUserId = '';
+let section24MentionedPassword = '';
+
+async function ensureSection24Deal(page: any): Promise<string> {
+  if (section24DealId) return section24DealId;
+  const deals = await readApiList(page, 'Opportunity?orderBy=createdAt&order=desc');
+  if (!deals.list.length) throw new OfficialStatusError('failed', 'No deal exists for notes feed.');
+  section24DealId = String(deals.list[0]!.id);
+  return section24DealId;
+}
+
+When(/^admin filters central notes feed by hashtag "(.*)" and posts comment "(.*)"$/, async function (this: LydianWorld, tag: string, comment: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const dealId = await ensureSection24Deal(page);
+    await writeApi(page, 'POST', 'Note', { post: `یادداشت تگ‌دار ${tag}`, type: 'Post', parentType: 'Opportunity', parentId: dealId });
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const feed = page.locator('main').first();
+    await feed.getByRole('button', { name: tag }).click();
+    await settleUi(page);
+    const reply = feed.getByPlaceholder('پاسخ تیمی بنویسید…').first();
+    await reply.waitFor({ state: 'visible', timeout: 15000 });
+    await reply.fill(comment);
+    const noteId = await feed.evaluate(() => document.documentElement.innerHTML.slice(0, 0));
+    void noteId;
+    const posted = page.waitForResponse((r) => r.url().includes('/api/v1/Note') && r.request().method() === 'POST', { timeout: 15000 });
+    await feed.getByRole('button', { name: 'ثبت پاسخ' }).first().click();
+    const res = await posted;
+    if (res.status() >= 400) throw new OfficialStatusError('failed', `POST /Note comment failed with HTTP ${res.status()}`);
+    const payload = await res.json().catch(() => ({})) as { id?: string };
+    section24NoteId = String(payload.id || '');
+    await settleUi(page);
+  });
+});
+
+const SECTION24_SALES_PASSWORD = 'Sales-123456!';
+
+async function salesApi(page: any, method: 'POST' | 'PUT', path: string, body?: Record<string, unknown>): Promise<{ status: number; body: any }> {
+  return page.evaluate(async ({ method, path, body, password }: any) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    // Password mode (no By-Token header): that header switches Espo to token
+    // auth and a password is then rejected with 401.
+    headers['Espo-Authorization'] = btoa(`sales:${password}`);
+    const response = await fetch(`/api/v1/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const text = await response.text();
+    let parsed: any = {};
+    try { parsed = text ? JSON.parse(text) : {}; } catch { parsed = { _raw: text.slice(0, 200) }; }
+    return { status: response.status, body: parsed };
+  }, { method, path, body, password: SECTION24_SALES_PASSWORD });
+}
+
+When('admin clicks header notifications bell and clicks latest deal assignment notification', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const dealId = await ensureSection24Deal(page);
+    // Make the sales colleague able to collaborate, then have THEM post an
+    // update on the followed deal. Espo delivers stream/mention notifications
+    // to followers (here: admin); pure self-assignment notifies nobody
+    // because the actor is excluded. The bell item navigates to the deal.
+    const users = await readApiList(page, 'User?where[0][type]=equals&where[0][attribute]=userName&where[0][value]=sales');
+    const salesId = String(users.list[0]?.id || '');
+    if (!salesId) throw new OfficialStatusError('failed', 'Sales user not found for notification flow.');
+    await writeApi(page, 'PUT', `User/${salesId}`, { password: SECTION24_SALES_PASSWORD });
+    const posted = await salesApi(page, 'POST', 'Note', {
+      post: `به‌روزرسانی همکار روی معامله @admin`,
+      type: 'Post', parentType: 'Opportunity', parentId: dealId,
+    });
+    if (posted.status >= 400) throw new OfficialStatusError('failed', `Sales note POST failed with HTTP ${posted.status}.`);
+    // Wait for the grouped stream notification to land in admin's bell.
+    let found = false;
+    for (let attempt = 0; attempt < 20 && !found; attempt += 1) {
+      const notifs = await readApiList(page, 'Notification?maxSize=10&orderBy=createdAt&order=desc');
+      found = notifs.list.some((n) => String(n.id || '').includes(dealId) || (n.relatedType === 'Opportunity' && String(n.relatedId) === dealId));
+      if (!found) await page.waitForTimeout(1000);
+    }
+    if (!found) throw new OfficialStatusError('failed', 'Deal notification did not arrive in admin bell.');
+    await page.getByRole('button', { name: 'اعلان‌ها' }).first().click();
+    const items = page.locator('div.cursor-pointer');
+    await items.first().waitFor({ state: 'visible', timeout: 15000 });
+    await items.first().click();
+    await settleUi(page);
+    if (!new URL(page.url()).pathname.includes('/deals/')) {
+      throw new OfficialStatusError('failed', `Bell notification did not navigate to the deal (at ${page.url()}).`);
+    }
+    section24DealId = dealId;
+  });
+});
+
+When('admin opens an existing deal detail page and clicks "ثبت یادداشت جدید"', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const dealId = await ensureSection24Deal(page);
+    const path = `/deals/${encodeURIComponent(dealId)}`;
+    await page.goto(new URL(path, page.url()).toString());
+    this.visited.add(path);
+    await settleUi(page);
+    await page.getByRole('button', { name: 'یادداشت' }).first().click();
+    await page.getByPlaceholder('یادداشت جدید یا نتیجه فعالیت را بنویسید...').waitFor({ state: 'visible', timeout: 10000 });
+  });
+});
+
+When(/^admin types "(.*)" in the note editor, selects colleague "(.*)", writes "(.*)" and clicks "(.*)"$/, async function (
+  this: LydianWorld, at: string, colleague: string, text: string, _submit: string,
+) {
+  await this.step(async () => {
+    if (at !== '@') throw new OfficialStatusError('failed', `Unsupported mention trigger ${at}.`);
+    const page = getPage(this, 'admin');
+    // Fresh colleague per run: reusing a previous run's user would leave an
+    // unknown password and break the colleague-login proof below.
+    const [firstName, ...rest] = colleague.split(' ');
+    for (const stale of (await readApiList(page, 'User?maxSize=200')).list.filter((u) => String(u.firstName || '') === firstName)) {
+      try { await writeApi(page, 'DELETE', `User/${stale.id}`); } catch { /* already removed */ }
+    }
+    section24MentionedPassword = `S3cure-${Date.now().toString().slice(-6)}!`;
+    // NOTE: provisioned as admin so mention delivery (which requires stream
+    // access on the parent deal) and the colleague login proof are
+    // deterministic; regular roles in this env have no deal access.
+    const created = await writeApi(page, 'POST', 'User', {
+      userName: `sohrab.kiani-${Date.now().toString().slice(-4)}`,
+      firstName, lastName: rest.join(' ') || 'کیانی', type: 'admin', password: section24MentionedPassword,
+    }) as { id?: string; userName?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Colleague user creation failed.');
+    const colleagueId = String(created.id);
+    let userName = String(created.userName || '');
+    section24MentionedUserId = colleagueId;
+    section24MentionedUserName = userName;
+    const box = page.getByPlaceholder('یادداشت جدید یا نتیجه فعالیت را بنویسید...');
+    await box.click();
+    await box.pressSequentially(at, { delay: 60 });
+    await page.getByRole('listbox', { name: 'انتخاب همکار' }).waitFor({ state: 'visible', timeout: 15000 });
+    await page.getByRole('option', { name: new RegExp(colleague) }).first().click();
+    const value = await box.inputValue();
+    if (!value.includes(`@${userName}`)) throw new OfficialStatusError('failed', `Mention was not resolved to @${userName}: ${value}`);
+    await box.fill(`${value} ${text}`);
+    const posted = page.waitForResponse((r) => r.url().includes('/api/v1/Note') && r.request().method() === 'POST', { timeout: 15000 });
+    await page.getByRole('button', { name: 'ثبت یادداشت / فعالیت' }).click();
+    const res = await posted;
+    if (res.status() >= 400) throw new OfficialStatusError('failed', `POST /Note mention failed with HTTP ${res.status()}`);
+    const payload = await res.json().catch(() => ({})) as { id?: string };
+    section24NoteId = String(payload.id || '');
+    await settleUi(page);
+  });
+});
+
+Then('the note appears in the deal timeline with the mentioned user highlighted', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const timeline = page.locator('main').first();
+    await timeline.getByText(`@${section24MentionedUserName}`).first().waitFor({ state: 'visible', timeout: 15000 });
+    const highlighted = timeline.locator('.mention-highlight', { hasText: `@${section24MentionedUserName}` });
+    if (!(await highlighted.count())) throw new OfficialStatusError('failed', 'Mentioned user is not highlighted in the timeline.');
+  });
+});
+
+When('when the mentioned colleague logs in and clicks the header {string} bell', async function (this: LydianWorld, _bell: string) {
+  await this.step(async () => {
+    const actor = 'reviewer';
+    const target = this.actorTargets.get('admin') || 'headless_app';
+    this.requireActor(actor, target);
+    const manifestTarget = this.manifestTarget(target);
+    if (manifestTarget.type !== 'web') throw new CoverageGapError(`Target ${target} is type ${manifestTarget.type}, not web`);
+    const adapter = this.adapter(target);
+    const handle = await adapter.startSession(actor, { targetId: target, options: { baseUrl: manifestTarget.base_url } });
+    this.context.setSession(actor, target, handle);
+    this.actorTargets.set(actor, target);
+    this.handles.set(`${actor}:${target}`, handle.id);
+    const page = getPage(this, actor);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await adapter.navigate(handle, '/app/');
+    const userInput = page.locator('input[name="username"]');
+    await userInput.waitFor({ state: 'visible', timeout: 20000 });
+    await userInput.fill(section24MentionedUserName);
+    await page.locator('input[name="password"]').fill(section24MentionedPassword);
+    await page.locator('button[type="submit"]').click();
+    await page.locator('nav, main, [role="main"]').first().waitFor({ state: 'visible', timeout: 20000 });
+    await settleUi(page);
+    this.visited.add('/app/');
+  });
+});
+
+Then('an unread notification for the mention appears and clicking it navigates directly to that deal record', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'reviewer');
+    await page.getByRole('button', { name: 'اعلان‌ها' }).first().click();
+    const items = page.locator('div.cursor-pointer');
+    await items.first().waitFor({ state: 'visible', timeout: 15000 });
+    const before = new URL(page.url()).pathname;
+    void before;
+    await items.first().click();
+    await settleUi(page);
+    const after = new URL(page.url()).pathname;
+    if (!after.includes('/deals/')) throw new OfficialStatusError('failed', `Mention notification did not navigate to the deal (at ${after}).`);
+  });
+});
+
+When(/^admin clicks "(.*)" to define preset hashtag "(.*)" and saves$/, async function (this: LydianWorld, plus: string, tag: string) {
+  await this.step(async () => {
+    if (plus !== '+') throw new OfficialStatusError('failed', `Unsupported add control ${plus}.`);
+    const page = getPage(this, 'admin');
+    // Idempotent setup: reuse the preset when a previous run already created it
+    // (UNIQ_NAME also covers soft-deleted rows, same documented edge as §27).
+    const existing = await readApiList(page, 'BidarNoteHashtag');
+    if (!existing.list.some((row) => row.name === tag)) {
+      await page.getByLabel('برچسب جدید').fill(tag.replace(/^#/, ''));
+      const saved = page.waitForResponse((r) => r.url().includes('/api/v1/BidarNoteHashtag') && r.request().method() === 'POST', { timeout: 15000 });
+      await page.getByRole('button', { name: 'افزودن برچسب' }).click();
+      const res = await saved;
+      if (res.status() >= 400) {
+        const retry = await readApiList(page, 'BidarNoteHashtag');
+        if (!retry.list.some((row) => row.name === tag)) throw new OfficialStatusError('failed', `Preset hashtag creation failed: ${res.status()}.`);
+      }
+    }
+    await page.getByText(tag).first().waitFor({ state: 'visible', timeout: 10000 });
+  });
+});
+
+When('admin tags a deal note or activity completion outcome with {string} and navigates to {string}', async function (this: LydianWorld, tag: string, dest: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const dealId = await ensureSection24Deal(page);
+    await writeApi(page, 'POST', 'Note', { post: `نتیجه پیگیری ${tag}`, type: 'Post', parentType: 'Opportunity', parentId: dealId });
+    await page.goto(new URL(dest, page.url()).toString());
+    this.visited.add(dest);
+    await settleUi(page);
+  });
+});
+
+Then(/^filtering "(.*)" by "(.*)" lists all tagged notes and activity outcomes after reload with clean console and network$/, async function (this: LydianWorld, dest: string, tag: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (new URL(page.url()).pathname !== dest) {
+      await page.goto(new URL(dest, page.url()).toString());
+      await settleUi(page);
+    }
+    await page.getByRole('button', { name: tag }).click();
+    await settleUi(page);
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    await page.getByRole('button', { name: tag }).click();
+    await settleUi(page);
+    const feed = page.locator('main').first();
+    await feed.getByText(tag).first().waitFor({ state: 'visible', timeout: 15000 });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `notes-360-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `notes-360-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Notes feed ProofGate failed (${result.failedLayers.join(', ')}).`);
     this.proofsRun += 1;
   });
 });

@@ -95,10 +95,32 @@ export const UserNav: React.FC<UserNavProps> = ({
     setShowNotifications(false);
     if (n.relatedType === 'Opportunity' && n.relatedId) {
       onNavigate?.(`/deals/${n.relatedId}`);
-    } else if (n.relatedType === 'Lead' && n.relatedId) {
+      return;
+    }
+    // Grouped stream notifications arrive as Record_<Entity>_<id> (§24).
+    const grouped = /^Record_([A-Za-z]+)_([a-z0-9]+)$/.exec(n.id || '');
+    if (grouped && grouped[1] === 'Opportunity') {
+      onNavigate?.(`/deals/${grouped[2]}`);
+      return;
+    }
+    if (n.relatedType === 'Lead' && n.relatedId) {
       onNavigate?.(`/leads`);
-    } else if (n.relatedType === 'Task') {
+      return;
+    }
+    if (n.relatedType === 'Task') {
       onNavigate?.(`/activities`);
+      return;
+    }
+    // Mention notifications point at the Note; resolve its parent deal (§24).
+    if (n.relatedType === 'Note' && n.relatedId) {
+      void apiClient.get<{ parentType?: string; parentId?: string }>(`/Note/${encodeURIComponent(n.relatedId)}`)
+        .then((note) => {
+          if (note.parentType === 'Opportunity' && note.parentId) onNavigate?.(`/deals/${note.parentId}`);
+          else if (note.parentType === 'Account' && note.parentId) onNavigate?.(`/accounts/${note.parentId}`);
+          else if (note.parentType === 'Contact' && note.parentId) onNavigate?.(`/contacts/${note.parentId}`);
+        })
+        .catch(() => {});
+      return;
     }
   };
 

@@ -465,7 +465,7 @@ export const DealDetailPage: React.FC<DealDetailPageProps> = ({ dealId, onBack }
               {deal.name}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              کاریز: {deal.pipelineName || 'فروش اصلی'} | مرحله: {stages.find((s) => s.id === deal.pipelineStageId || s.mappedStatus === deal.stage)?.name || deal.stage}
+              پرونده معامله | کاریز: {deal.pipelineName || 'فروش اصلی'} | مرحله: {stages.find((s) => s.id === deal.pipelineStageId || s.mappedStatus === deal.stage)?.name || deal.stage}
             </p>
           </div>
         </div>

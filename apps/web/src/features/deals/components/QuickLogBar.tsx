@@ -5,7 +5,7 @@
  * with tab selection, non-empty validation, file attachment, and light/dark mode adaptation.
  */
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   MessageSquare,
   PhoneCall,
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
+import { EspoListResponse } from '../../../types/espocrm';
 
 export type LogType = 'Note' | 'Call' | 'Meeting' | 'Task';
 
@@ -57,6 +58,56 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = ({
   const [meetingEnd, setMeetingEnd] = useState<string>('');
   const [attachment, setAttachment] = useState<{ id: string; name: string } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+
+  // @mention colleague picker (§24): Espo resolves latin @userName tokens server-side.
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionCursor, setMentionCursor] = useState(0);
+  const [colleagues, setColleagues] = useState<Array<{ id: string; name?: string; userName?: string }>>([]);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (mentionQuery === null || colleagues.length) return;
+    let alive = true;
+    apiClient.get<EspoListResponse<{ id: string; name?: string; userName?: string }>>('/User?maxSize=200&orderBy=name&order=asc')
+      .then((result) => { if (alive) setColleagues((result.list || []).filter((u) => u.userName && u.userName !== 'system')); })
+      .catch(() => { if (alive) setColleagues([]); });
+    return () => { alive = false; };
+  }, [mentionQuery, colleagues.length]);
+
+  const updateMentionState = (value: string, cursor: number) => {
+    const before = value.slice(0, cursor);
+    const match = before.match(/@([^\s@]*)$/);
+    if (match) {
+      setMentionQuery(match[1] ?? '');
+      setMentionCursor(cursor);
+    } else {
+      setMentionQuery(null);
+    }
+  };
+
+  const mentionMatches = (mentionQuery === null ? [] : colleagues.filter((u) => {
+    const q = mentionQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (u.name || '').toLowerCase().includes(q) || (u.userName || '').toLowerCase().includes(q);
+  })).slice(0, 6);
+
+  const applyMention = (user: { name?: string; userName?: string }) => {
+    if (!user.userName) return;
+    const before = text.slice(0, mentionCursor);
+    const after = text.slice(mentionCursor);
+    const replaced = before.replace(/@([^\s@]*)$/, `@${user.userName} `);
+    const next = `${replaced}${after}`;
+    setText(next);
+    setMentionQuery(null);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        const pos = replaced.length;
+        el.focus();
+        el.setSelectionRange(pos, pos);
+      }
+    });
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -106,6 +157,7 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = ({
 
       await onSubmit(trimmed, activeTab, extra);
       setText('');
+      setMentionQuery(null);
       setAttachment(null);
       setDueDate('');
       setMeetingStart('');
@@ -191,12 +243,24 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = ({
       {/* Input Area and Submit Action */}
       <form onSubmit={handleSubmit} className="space-y-3">
         <textarea
+          ref={textareaRef}
           rows={3}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => { setText(e.target.value); updateMentionState(e.target.value, e.target.selectionStart || 0); }}
+          onKeyUp={(e) => updateMentionState((e.target as HTMLTextAreaElement).value, (e.target as HTMLTextAreaElement).selectionStart || 0)}
           placeholder={getPlaceholder(activeTab)}
           className="w-full p-3 bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 resize-none outline-none transition"
         />
+        {mentionQuery !== null && mentionMatches.length > 0 && (
+          <div role="listbox" aria-label="انتخاب همکار" className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-slate-200 p-2 dark:border-slate-800">
+            {mentionMatches.map((u) => (
+              <button key={u.id} type="button" role="option" aria-selected={false} onClick={() => applyMention(u)} className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs hover:bg-emerald-50 dark:hover:bg-emerald-950/40">
+                <span className="font-semibold">{u.name || u.userName}</span>
+                <span className="font-mono text-slate-500" dir="ltr">@{u.userName}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Auxiliary Fields depending on Tab */}
         {activeTab === 'Task' && (
