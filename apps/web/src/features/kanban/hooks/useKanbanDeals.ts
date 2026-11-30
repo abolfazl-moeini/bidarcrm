@@ -22,6 +22,28 @@ export const ESPO_STAGE_ENUMS = [
 
 export type EspoStageEnum = (typeof ESPO_STAGE_ENUMS)[number];
 
+export type KanbanPlannedActivity = { id: string; parentId?: string; parentType?: string; dateStart?: string; status?: string };
+
+export function getNextActivityDate(dealId: string, activities: KanbanPlannedActivity[]): string | null {
+  const next = activities
+    .filter((activity) => activity.parentId === dealId && activity.parentType === 'Opportunity' && ['Not Started', 'Started', 'Planned'].includes(activity.status || '') && Boolean(activity.dateStart))
+    .sort((left, right) => String(left.dateStart).localeCompare(String(right.dateStart)))[0];
+  return next?.dateStart || null;
+}
+
+export function isOpportunityRotten(lastActivityAt: string | null | undefined, rottenDays: number | null | undefined, stage: string | null | undefined, now = new Date()): boolean {
+  if (!lastActivityAt || !rottenDays || rottenDays <= 0 || stage === 'Closed Won' || stage === 'Closed Lost') return false;
+  const lastActivity = new Date(lastActivityAt.replace(' ', 'T') + (lastActivityAt.includes('Z') || /[+-]\d\d:\d\d$/.test(lastActivityAt) ? '' : 'Z'));
+  if (Number.isNaN(lastActivity.getTime()) || lastActivity >= now) return false;
+  const localDay = (date: Date) => {
+    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const value = (type: string) => parts.find((part) => part.type === type)?.value || '00';
+    return `${value('year')}-${value('month')}-${value('day')}`;
+  };
+  const days = Math.floor((Date.parse(`${localDay(now)}T00:00:00Z`) - Date.parse(`${localDay(lastActivity)}T00:00:00Z`)) / 86400000);
+  return days > rottenDays;
+}
+
 function normalizePersianStageText(input: string): string {
   return (input || '')
     .trim()
@@ -112,7 +134,8 @@ export interface UseKanbanDealsReturn {
     targetStageId: string,
     targetStageName: string,
     lossReason?: string,
-    lossReasonNote?: string
+    lossReasonNote?: string,
+    bidarLossReasonId?: string
   ) => Promise<void>;
   refetch: () => Promise<void>;
   clearError: () => void;
@@ -169,6 +192,22 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
     staleTime: 1000 * 60 * 2,
   });
 
+  const tasksQuery = useQuery<EspoListResponse<KanbanPlannedActivity>>({
+    queryKey: ['kanban', 'plannedTasks'],
+    queryFn: () => apiClient.get('/Task?maxSize=200&orderBy=dateStart&order=asc&where[0][type]=in&where[0][attribute]=status&where[0][value][0]=Not%20Started&where[0][value][1]=Started'),
+    staleTime: 1000 * 60,
+  });
+  const callsQuery = useQuery<EspoListResponse<KanbanPlannedActivity>>({
+    queryKey: ['kanban', 'plannedCalls'],
+    queryFn: () => apiClient.get('/Call?maxSize=200&orderBy=dateStart&order=asc&where[0][type]=equals&where[0][attribute]=status&where[0][value]=Planned'),
+    staleTime: 1000 * 60,
+  });
+  const meetingsQuery = useQuery<EspoListResponse<KanbanPlannedActivity>>({
+    queryKey: ['kanban', 'plannedMeetings'],
+    queryFn: () => apiClient.get('/Meeting?maxSize=200&orderBy=dateStart&order=asc&where[0][type]=equals&where[0][attribute]=status&where[0][value]=Planned'),
+    staleTime: 1000 * 60,
+  });
+
   // Sync server deals to local state, filtering by pipelineId if set while preserving in-flight optimistic moves
   useEffect(() => {
     if (dealsQuery.data?.list) {
@@ -189,7 +228,8 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
     targetStageId: string,
     targetStageName: string,
     lossReason?: string,
-    lossReasonNote?: string
+    lossReasonNote?: string,
+    bidarLossReasonId?: string
   ): Promise<void> => {
     if (inFlightMoveIdsRef.current.has(dealId)) {
       return;
@@ -238,6 +278,7 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
       if (lossReasonNote) {
         payload.lossReasonNote = lossReasonNote;
       }
+      if (bidarLossReasonId) payload.bidarLossReasonId = bidarLossReasonId;
 
       await apiClient.patch(`/Opportunity/${dealId}`, payload);
       queryClient.invalidateQueries({ queryKey: queryKeys.deals.all });
@@ -255,7 +296,7 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
   };
 
   const refetch = async () => {
-    const [, dRes] = await Promise.all([pipelineQuery.refetch(), dealsQuery.refetch()]);
+    const [, dRes] = await Promise.all([pipelineQuery.refetch(), dealsQuery.refetch(), tasksQuery.refetch(), callsQuery.refetch(), meetingsQuery.refetch()]);
     if (dRes.data?.list) {
       const list =
         activePipelineId && activePipelineId !== 'default'
@@ -269,8 +310,17 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
     setErrorMessage(null);
   };
 
+  const activeTasks = [...(tasksQuery.data?.list || []), ...(callsQuery.data?.list || []), ...(meetingsQuery.data?.list || [])];
+  const enrichedDeals = localDeals.map((deal) => {
+    const stage = stages.find((item) => item.id === deal.pipelineStageId);
+    // Preserve server-computed rottenness when the client lacks threshold/activity data
+    // to recompute it (e.g. mocked stages without rottenDays). Otherwise recompute.
+    const canRecompute = Boolean(deal.lastActivityAt) && Boolean(stage?.rottenDays);
+    return { ...deal, isRotten: canRecompute ? isOpportunityRotten(deal.lastActivityAt, stage?.rottenDays, stage?.mappedStatus || deal.stage) : Boolean(deal.isRotten), nextActivityAt: getNextActivityDate(deal.id, activeTasks) };
+  });
+
   return {
-    deals: localDeals,
+    deals: enrichedDeals,
     stages,
     pipelines,
     selectedPipelineId: activePipelineId,
