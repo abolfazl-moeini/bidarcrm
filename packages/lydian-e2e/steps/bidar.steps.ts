@@ -3691,7 +3691,7 @@ Then('the card appears in the target stage with red priority flag and its initia
     await settleUi(page);
     const reloaded = page.locator('[data-testid="care-column-New"]', { hasText: name });
     if (!(await reloaded.count())) throw new OfficialStatusError('failed', 'Card did not persist in its stage after reload.');
-    const reloadedCard = page.locator('[data-testid^="deal-card-"]', { hasText: name }).first();
+    const reloadedCard = page.locator('article', { hasText: name }).first();
     if (!(await reloadedCard.getByLabel('پرچم اولویت بالا').count())) throw new OfficialStatusError('failed', 'Red priority flag did not survive reload.');
     await reloadedCard.getByRole('button', { name: 'سابقه' }).click();
     await reloadedCard.getByText('نصب اولیه انجام شد').waitFor({ state: 'visible' });
