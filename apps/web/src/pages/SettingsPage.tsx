@@ -55,11 +55,12 @@ type TabType = 'api_keys' | 'products' | 'goals' | 'sms' | 'lead_capture' | 'pip
 
 const SETTINGS_TAB_IDS: TabType[] = ['api_keys', 'products', 'goals', 'sms', 'lead_capture', 'pipelines', 'lead_config', 'custom_fields', 'voip', 'users_security', 'audit', 'notes', 'import', 'surveys', 'currencies', 'webforms', 'integrations', 'export', 'reservations', 'payment_automation', 'invoice_print'];
 
-/** §21: persist the active settings tab in the URL hash so reloads (ProofGate) keep context. */
+/** §21+§1: persist the active settings tab (+sibling params) in the URL hash so reloads keep context. */
 function initialSettingsTab(): TabType {
   if (typeof window === 'undefined') return 'api_keys';
-  const match = window.location.hash.match(/tab=([a-z_]+)/);
-  if (match && (SETTINGS_TAB_IDS as string[]).includes(match[1])) return match[1] as TabType;
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const tab = params.get('tab');
+  if (tab && (SETTINGS_TAB_IDS as string[]).includes(tab)) return tab as TabType;
   return 'api_keys';
 }
 
@@ -67,7 +68,12 @@ export const SettingsPage: React.FC = () => {
   const [activeTab, setActiveTabState] = useState<TabType>(initialSettingsTab);
   const setActiveTab = (tab: TabType) => {
     setActiveTabState(tab);
-    if (typeof window !== 'undefined') window.location.hash = `tab=${tab}`;
+    if (typeof window !== 'undefined') {
+      // Preserve sibling params (e.g. §1 pipeline=...) while switching tabs.
+      const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      params.set('tab', tab);
+      window.location.hash = params.toString();
+    }
   };
   const [tabError, setTabError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);

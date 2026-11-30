@@ -84,6 +84,7 @@ export interface Opportunity {
   nextActivityAt?: string | null;
   nextActivityType?: string;
   isRotten?: boolean;
+  staleState?: 'fresh' | 'rotten' | 'stale' | 'globalStale';
   daysSinceLastActivity?: number;
   lossReason?: string;
   lossReasonNote?: string;

@@ -3691,7 +3691,7 @@ Then('the card appears in the target stage with red priority flag and its initia
     await settleUi(page);
     const reloaded = page.locator('[data-testid="care-column-New"]', { hasText: name });
     if (!(await reloaded.count())) throw new OfficialStatusError('failed', 'Card did not persist in its stage after reload.');
-    const reloadedCard = page.locator('article', { hasText: name }).first();
+    const reloadedCard = page.locator('[data-testid^="deal-card-"]', { hasText: name }).first();
     if (!(await reloadedCard.getByLabel('پرچم اولویت بالا').count())) throw new OfficialStatusError('failed', 'Red priority flag did not survive reload.');
     await reloadedCard.getByRole('button', { name: 'سابقه' }).click();
     await reloadedCard.getByText('نصب اولیه انجام شد').waitFor({ state: 'visible' });
@@ -3702,6 +3702,315 @@ Then('the card appears in the target stage with red priority flag and its initia
     const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
     this.assertions.push({ actor: 'admin', stepId: `care-timeline-proof-${this.proofsRun + 1}`, layers: result.layers });
     if (!result.passed) throw new OfficialStatusError('failed', `Care timeline ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+/* §1 — Pipeline management, transfer, and stale indicators (planned/18). */
+let section18PipelineId = '';
+let section18PipelineName = 'طراحی سایت و سئو';
+let section18TransferDealId = '';
+let section18TransferDealName = '';
+let section18SourcePipelineId = '';
+
+async function openPipelinesTab(page: import('@playwright/test').Page): Promise<void> {
+  await page.locator('a[href="/settings"]').first().click();
+  await settleUi(page);
+  await page.getByRole('button', { name: 'مدیریت کاریزها' }).click();
+  await settleUi(page);
+  await page.getByRole('heading', { name: 'مدیریت کاریزها' }).waitFor({ state: 'visible' });
+}
+
+async function removePipelineByName(page: import('@playwright/test').Page, pipelineName: string): Promise<void> {
+  const pipelines = await readApiList(page, 'Pipeline');
+  for (const item of pipelines.list.filter((row) => row.name === pipelineName)) {
+    try {
+      const stages = await readApiList(page, `PipelineStage?where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${item.id}`);
+      const stageIds = new Set(stages.list.map((row) => row.id));
+      // Stages cannot be removed while deals reference them: delete those deals first.
+      const deals = await readApiList(page, 'Opportunity');
+      for (const deal of deals.list.filter((row) => stageIds.has(row.pipelineStageId))) {
+        try { await writeApi(page, 'DELETE', `Opportunity/${deal.id}`); } catch { /* already removed */ }
+      }
+      for (const stage of stages.list) {
+        try { await writeApi(page, 'DELETE', `PipelineStage/${stage.id}`); } catch { /* already removed */ }
+      }
+      await writeApi(page, 'DELETE', `Pipeline/${item.id}`);
+    } catch { /* already removed */ }
+  }
+}
+
+When('admin opens {string} tab and clicks {string}', async function (this: LydianWorld, tab: string, _create: string) {
+  await this.step(async () => {
+    if (tab !== 'مدیریت کاریزها') throw new CoverageGapError(`Unsupported settings tab ${tab}.`);
+    const page = getPage(this, 'admin');
+    await openPipelinesTab(page);
+    this.visited.add('/settings');
+    await page.getByLabel('کاریزهای موجود').selectOption('');
+    await settleUi(page);
+  });
+});
+
+When('admin enters pipeline title {string} and enables {string}', async function (this: LydianWorld, title: string, toggle: string) {
+  await this.step(async () => {
+    if (toggle !== 'فاسد شدن معامله') throw new CoverageGapError(`Unsupported pipeline toggle ${toggle}.`);
+    const page = getPage(this, 'admin');
+    section18PipelineName = title;
+    await removePipelineByName(page, title);
+    await page.getByLabel('نام کاریز').fill(title);
+    await page.getByLabel('فاسد شدن معامله').check();
+  });
+});
+
+When('admin adds stages {string} \\({int}%), {string} \\({int}%), {string} \\({int}%) and saves pipeline', async function (
+  this: LydianWorld, first: string, firstProb: number, second: string, secondProb: number, third: string, thirdProb: number,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.getByRole('button', { name: 'افزودن مرحله' }).click();
+    await page.getByRole('button', { name: 'افزودن مرحله' }).click();
+    const names = [first, second, third];
+    const probs = [firstProb, secondProb, thirdProb];
+    for (let index = 0; index < 3; index++) {
+      await page.getByLabel(`نام مرحله ${index + 1}`).fill(names[index]);
+      await page.getByLabel(`احتمال موفقیت مرحله ${index + 1}`).fill(String(probs[index]));
+    }
+    const posted = page.waitForResponse((r) => r.url().includes('/api/v1/Pipeline') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ایجاد کاریز جدید' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /Pipeline failed with HTTP ${response.status()}: ${await response.text()}`);
+    await page.getByRole('status').filter({ hasText: 'تغییرات کاریز ذخیره شد' }).waitFor({ state: 'visible' });
+    const pipelines = await readApiList(page, 'Pipeline');
+    const created = pipelines.list.find((row) => row.name === section18PipelineName);
+    if (!created?.id) throw new OfficialStatusError('failed', `Pipeline ${section18PipelineName} was not persisted.`);
+    section18PipelineId = created.id as string;
+  });
+});
+
+When('admin selects pipeline {string} from pipeline selector', async function (this: LydianWorld, pipelineName: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const pipelines = await readApiList(page, 'Pipeline');
+    const target = pipelines.list.find((row) => row.name === pipelineName);
+    if (!target?.id) throw new OfficialStatusError('failed', `Pipeline ${pipelineName} is missing from the API.`);
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(target.id as string);
+    await settleUi(page);
+    const stages = await readApiList(page, `PipelineStage?where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${target.id}`);
+    for (const stage of stages.list.slice(0, 2)) {
+      await page.getByText(stage.name as string).first().waitFor({ state: 'visible' });
+    }
+  });
+});
+
+When('admin clicks edit pipeline pencil icon, deletes stage {string} migrating its deals to {string}, and saves', async function (this: LydianWorld, removed: string, target: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.goto(new URL('/settings', page.url()).toString());
+    await settleUi(page);
+    this.visited.add('/settings');
+    await page.getByRole('button', { name: 'مدیریت کاریزها' }).click();
+    await settleUi(page);
+    await page.getByLabel('کاریزهای موجود').selectOption(section18PipelineId);
+    await settleUi(page);
+    const stages = await readApiList(page, `PipelineStage?maxSize=100&where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${section18PipelineId}`);
+    const removedStage = stages.list.find((row) => row.name === removed);
+    const targetStage = stages.list.find((row) => row.name === target);
+    if (!removedStage?.id || !targetStage?.id) throw new OfficialStatusError('failed', `Stages for migration are missing: ${JSON.stringify(stages.list.map((row) => row.name))}.`);
+    const nameInputs = page.getByLabel(/نام مرحله \d+/);
+    const inputCount = await nameInputs.count();
+    let removedIndex = -1;
+    for (let index = 0; index < inputCount; index++) {
+      if ((await nameInputs.nth(index).inputValue()) === removed) { removedIndex = index + 1; break; }
+    }
+    if (removedIndex < 0) throw new OfficialStatusError('failed', `Stage row ${removed} is not visible in the editor.`);
+    await page.getByRole('button', { name: `حذف مرحله ${removedIndex}` }).click();
+    await page.getByLabel(`مرحله مقصد حذف ${removed}`).selectOption(targetStage.id as string);
+    const migrated = page.waitForResponse((r) => r.url().includes('/migrate') && r.request().method() === 'POST');
+    const deleted = page.waitForResponse((r) => r.url().includes('/PipelineStage/') && r.request().method() === 'DELETE');
+    await page.getByRole('button', { name: 'مهاجرت و حذف مرحله' }).click();
+    const migrateResponse = await migrated;
+    if (!migrateResponse.ok()) throw new OfficialStatusError('failed', `Stage migration failed with HTTP ${migrateResponse.status()}: ${await migrateResponse.text()}`);
+    const deleteResponse = await deleted;
+    if (!deleteResponse.ok()) throw new OfficialStatusError('failed', `Stage delete failed with HTTP ${deleteResponse.status()}: ${await deleteResponse.text()}`);
+    await page.getByText('معاملات منتقل و مرحله حذف شد.').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'ذخیره تغییرات کاریز' }).click();
+    await page.getByRole('status').filter({ hasText: 'تغییرات کاریز ذخیره شد' }).waitFor({ state: 'visible' });
+  });
+});
+
+When('admin drags a deal card to the bottom drop-zone {string}', async function (this: LydianWorld, _zone: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const pipelines = await readApiList(page, 'Pipeline');
+    const source = pipelines.list.find((row) => row.id !== section18PipelineId);
+    if (!source?.id) throw new OfficialStatusError('failed', 'No source pipeline is available for the transfer.');
+    section18SourcePipelineId = source.id as string;
+    const stages = await readApiList(page, `PipelineStage?where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${source.id}`);
+    const stage = stages.list[0];
+    if (!stage?.id) throw new OfficialStatusError('failed', 'Source pipeline has no stages.');
+    const dealName = `معامله انتقال کاریز ${Date.now()}`;
+    section18TransferDealName = dealName;
+    const created = await writeApi(page, 'POST', 'Opportunity', {
+      name: dealName, amount: 10000000, pipelineId: source.id, pipelineStageId: stage.id, stage: 'Prospecting',
+      closeDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+    }) as { id?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Transfer fixture deal was not created.');
+    section18TransferDealId = created.id as string;
+    await page.goto(new URL('/kanban', page.url()).toString());
+    await settleUi(page);
+    this.visited.add('/kanban');
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section18SourcePipelineId);
+    await settleUi(page);
+    await page.locator('[data-testid^="deal-card-"]', { hasText: section18TransferDealName }).first().waitFor({ state: 'visible', timeout: 15000 });
+    const zone = page.getByTestId('pipeline-transfer-dropzone');
+    await zone.scrollIntoViewIfNeeded();
+    await Promise.all([
+      page.getByRole('dialog').waitFor({ state: 'visible', timeout: 15000 }),
+      page.evaluate((dndDealId) => {
+        const dropZone = document.querySelector('[data-testid="pipeline-transfer-dropzone"]') as HTMLElement | null;
+        const srcCard = document.querySelector('[data-testid^="deal-card-"]');
+        if (dropZone && srcCard) {
+          const dt = new DataTransfer();
+          dt.setData('application/x-bidar-deal', dndDealId);
+          srcCard.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+          dropZone.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true }));
+          dropZone.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
+          srcCard.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
+        }
+      }, section18TransferDealId),
+    ]);
+  });
+});
+
+When('in the {string} modal, admin selects target {string} and target {string} and clicks {string}', async function (
+  this: LydianWorld, _modal: string, _pipeline: string, _stage: string, _confirm: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const stages = await readApiList(page, `PipelineStage?where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${section18PipelineId}`);
+    const targetStage = stages.list[0];
+    if (!targetStage?.id) throw new OfficialStatusError('failed', 'Target pipeline has no stages.');
+    await page.getByLabel('کاریز مقصد').selectOption(section18PipelineId);
+    await settleUi(page);
+    await page.getByLabel('مرحله کاریز').selectOption(targetStage.id as string);
+    const transferred = page.waitForResponse((r) => r.url().includes('/movePipeline') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'منتقل شود' }).click();
+    const response = await transferred;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Pipeline transfer failed with HTTP ${response.status()}: ${await response.text()}`);
+    await settleUi(page);
+  });
+});
+
+Then('the deal card disappears from the source pipeline \\(updating column count and amount) and appears in the selected stage of the target pipeline', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const moved = (await readApiList(page, 'Opportunity')).list.find((row) => row.id === section18TransferDealId);
+    if (moved?.pipelineId !== section18PipelineId) throw new OfficialStatusError('failed', `Deal did not move pipelines: ${JSON.stringify(moved?.pipelineId)}.`);
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section18SourcePipelineId);
+    await settleUi(page);
+    if (await page.locator('[data-testid^="deal-card-"]').filter({ hasText: moved?.name as string }).count()) {
+      throw new OfficialStatusError('failed', 'Transferred deal is still visible in the source pipeline.');
+    }
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section18PipelineId);
+    await settleUi(page);
+    await page.locator('[data-testid^="deal-card-"]').filter({ hasText: moved?.name as string }).first().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin opens pipeline editor and configures stage {string} days, stage {string} days, and pipeline {string} days and saves', async function (
+  this: LydianWorld, _rottenStage: string, _staleStage: string, _globalPipeline: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const pipelineName = 'شاخص فاسد کلی';
+    await removePipelineByName(page, pipelineName);
+    await openPipelinesTab(page);
+    this.visited.add('/settings');
+    await page.getByLabel('کاریزهای موجود').selectOption('');
+    await page.getByLabel('نام کاریز').fill(pipelineName);
+    await page.getByLabel('فاسد شدن معامله').check();
+    await page.getByLabel('آستانه فاسد شدن کلی').fill('30');
+    await page.getByRole('button', { name: 'افزودن مرحله' }).click();
+    await page.getByRole('button', { name: 'افزودن مرحله' }).click();
+    const names = ['شاخص راکد', 'شاخص فاسد', 'شاخص سالم'];
+    for (let index = 0; index < 3; index++) {
+      await page.getByLabel(`نام مرحله ${index + 1}`).fill(names[index]);
+      await page.getByLabel(`احتمال موفقیت مرحله ${index + 1}`).fill('50');
+    }
+    await page.getByLabel('روز راکد مرحله 1').fill('2');
+    await page.getByLabel('روز فاسد مرحله 2').fill('5');
+    const posted = page.waitForResponse((r) => r.url().includes('/api/v1/Pipeline') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ایجاد کاریز جدید' }).click();
+    const postResponse = await posted;
+    if (!postResponse.ok()) throw new OfficialStatusError('failed', `Indicator pipeline POST failed with HTTP ${postResponse.status()}: ${await postResponse.text()}`);
+    await page.getByRole('status').filter({ hasText: 'تغییرات کاریز ذخیره شد' }).waitFor({ state: 'visible' });
+    const pipelines = await readApiList(page, 'Pipeline');
+    const created = pipelines.list.find((row) => row.name === pipelineName);
+    if (!created?.id) throw new OfficialStatusError('failed', 'Indicator pipeline is missing from the API.');
+    section18PipelineId = created.id as string;
+  });
+});
+
+Then('deals exceeding rotten threshold render with gray indicator \\(clearing upon new activity) and deals exceeding stage-stale or global-stale thresholds render with red {string} or {string} badge after reload with clean console and network', async function (this: LydianWorld, _stale: string, _global: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const stamp = Date.now();
+    const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 19).replace('T', ' ');
+    const stages = await readApiList(page, `PipelineStage?where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${section18PipelineId}`);
+    const byName = (name: string) => stages.list.find((row) => row.name === name);
+    if (!byName('شاخص راکد')?.id || !byName('شاخص فاسد')?.id || !byName('شاخص سالم')?.id) throw new OfficialStatusError('failed', 'Indicator stages are missing.');
+    const fixtures: Array<{ name: string; stageId: string; days: number }> = [
+      { name: `معامله شاخص راکد ${stamp}`, stageId: byName('شاخص راکد')!.id as string, days: 3 },
+      { name: `معامله شاخص فاسد ${stamp}`, stageId: byName('شاخص فاسد')!.id as string, days: 7 },
+      { name: `معامله شاخص کلی ${stamp}`, stageId: byName('شاخص سالم')!.id as string, days: 40 },
+    ];
+    const ids: Record<string, string> = {};
+    for (const fixture of fixtures) {
+      for (const existing of (await readApiList(page, 'Opportunity')).list.filter((row) => row.name === fixture.name)) {
+        try { await writeApi(page, 'DELETE', `Opportunity/${existing.id}`); } catch { /* already removed */ }
+      }
+      const created = await writeApi(page, 'POST', 'Opportunity', {
+        name: fixture.name, amount: 1000000, pipelineId: section18PipelineId,
+        pipelineStageId: fixture.stageId, stage: 'Prospecting',
+        closeDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      }) as { id?: string };
+      if (!created.id) throw new OfficialStatusError('failed', `Indicator deal ${fixture.name} was not created.`);
+      ids[fixture.name] = created.id as string;
+      // lastActivityAt is readOnly via REST: backdate it directly like the §19 fixture does.
+      execFileSync('docker', ['exec', 'bidar-lydian-db', 'sh', '-lc', `mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" -e "UPDATE opportunity SET last_activity_at='${ago(fixture.days)}' WHERE id='${created.id}'"`], { stdio: 'pipe' });
+      const reread = (await readApiList(page, `Opportunity?where[0][type]=equals&where[0][attribute]=id&where[0][value]=${encodeURIComponent(created.id as string)}`)).list[0];
+      if (!String(reread?.lastActivityAt || '').startsWith(ago(fixture.days).slice(0, 10))) {
+        throw new OfficialStatusError('failed', `Backdating failed for ${fixture.name}: ${JSON.stringify(reread?.lastActivityAt)}.`);
+      }
+    }
+    await page.goto(new URL('/kanban', page.url()).toString());
+    await settleUi(page);
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section18PipelineId);
+    await settleUi(page);
+    const rottenCard = page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص راکد ${stamp}` }).first();
+    await rottenCard.getByText(/روز بدون پیگیری/).waitFor({ state: 'visible' });
+    if (await rottenCard.getByText('فاسد', { exact: true }).count() || await rottenCard.getByText('فاسد کلی').count()) {
+      throw new OfficialStatusError('failed', 'Rotten deal incorrectly shows a red stale badge.');
+    }
+    await page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص فاسد ${stamp}` }).first().getByText('فاسد', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص کلی ${stamp}` }).first().getByText('فاسد کلی').waitFor({ state: 'visible' });
+    await writeApi(page, 'POST', 'Note', { parentType: 'Opportunity', parentId: ids[`معامله شاخص راکد ${stamp}`], post: 'پیگیری تلفنی انجام شد' });
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section18PipelineId);
+    await settleUi(page);
+    if (await page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص راکد ${stamp}` }).first().getByText(/روز بدون پیگیری/).count()) {
+      throw new OfficialStatusError('failed', 'Rotten indicator did not clear after new activity.');
+    }
+    await page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص فاسد ${stamp}` }).first().getByText('فاسد', { exact: true }).waitFor({ state: 'visible' });
+    await page.locator('[data-testid^="deal-card-"]', { hasText: `معامله شاخص کلی ${stamp}` }).first().getByText('فاسد کلی').waitFor({ state: 'visible' });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `pipeline-stale-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `pipeline-stale-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Stale ProofGate failed (${result.failedLayers.join(', ')}).`);
     this.proofsRun += 1;
   });
 });

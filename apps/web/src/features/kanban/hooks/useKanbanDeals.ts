@@ -33,15 +33,52 @@ export function getNextActivityDate(dealId: string, activities: KanbanPlannedAct
 
 export function isOpportunityRotten(lastActivityAt: string | null | undefined, rottenDays: number | null | undefined, stage: string | null | undefined, now = new Date()): boolean {
   if (!lastActivityAt || !rottenDays || rottenDays <= 0 || stage === 'Closed Won' || stage === 'Closed Lost') return false;
-  const lastActivity = new Date(lastActivityAt.replace(' ', 'T') + (lastActivityAt.includes('Z') || /[+-]\d\d:\d\d$/.test(lastActivityAt) ? '' : 'Z'));
-  if (Number.isNaN(lastActivity.getTime()) || lastActivity >= now) return false;
-  const localDay = (date: Date) => {
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
-    const value = (type: string) => parts.find((part) => part.type === type)?.value || '00';
-    return `${value('year')}-${value('month')}-${value('day')}`;
-  };
-  const days = Math.floor((Date.parse(`${localDay(now)}T00:00:00Z`) - Date.parse(`${localDay(lastActivity)}T00:00:00Z`)) / 86400000);
-  return days > rottenDays;
+  const lastActivity = parseActivityDate(lastActivityAt);
+  if (!lastActivity || lastActivity >= now) return false;
+  return daysSinceTehranDay(lastActivity, now) > rottenDays;
+}
+
+export type StaleState = 'fresh' | 'rotten' | 'stale' | 'globalStale';
+
+function tehranDayKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+  const value = (type: string) => parts.find((part) => part.type === type)?.value || '00';
+  return `${value('year')}-${value('month')}-${value('day')}`;
+}
+
+/** Whole Tehran-calendar days between two instants. */
+export function daysSinceTehranDay(from: Date, to = new Date()): number {
+  return Math.floor((Date.parse(`${tehranDayKey(to)}T00:00:00Z`) - Date.parse(`${tehranDayKey(from)}T00:00:00Z`)) / 86400000);
+}
+
+/** Parses Espo datetime strings as UTC instants; null when absent or malformed. */
+export function parseActivityDate(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const normalized = value.replace(' ', 'T') + (value.includes('Z') || /[+-]\d\d:\d\d$/.test(value) ? '' : 'Z');
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/**
+ * Three-tier staleness (§1): rotten (gray) < stage-stale (red) < pipeline-global-stale (red).
+ * Closed deals are always fresh; without thresholds everything is fresh.
+ */
+export function getStaleState(
+  lastActivityAt: string | null | undefined,
+  rottenDays: number | null | undefined,
+  staleDays: number | null | undefined,
+  globalStaleDays: number | null | undefined,
+  stage: string | null | undefined,
+  now = new Date(),
+): StaleState {
+  if (stage === 'Closed Won' || stage === 'Closed Lost') return 'fresh';
+  const lastActivity = parseActivityDate(lastActivityAt);
+  if (!lastActivity || lastActivity >= now) return 'fresh';
+  const days = daysSinceTehranDay(lastActivity, now);
+  if (globalStaleDays && globalStaleDays > 0 && days > globalStaleDays) return 'globalStale';
+  if (staleDays && staleDays > 0 && days > staleDays) return 'stale';
+  if (rottenDays && rottenDays > 0 && days > rottenDays) return 'rotten';
+  return 'fresh';
 }
 
 function normalizePersianStageText(input: string): string {
@@ -313,10 +350,22 @@ export function useKanbanDeals(initialPipelineId = ''): UseKanbanDealsReturn {
   const activeTasks = [...(tasksQuery.data?.list || []), ...(callsQuery.data?.list || []), ...(meetingsQuery.data?.list || [])];
   const enrichedDeals = localDeals.map((deal) => {
     const stage = stages.find((item) => item.id === deal.pipelineStageId);
-    // Preserve server-computed rottenness when the client lacks threshold/activity data
-    // to recompute it (e.g. mocked stages without rottenDays). Otherwise recompute.
-    const canRecompute = Boolean(deal.lastActivityAt) && Boolean(stage?.rottenDays);
-    return { ...deal, isRotten: canRecompute ? isOpportunityRotten(deal.lastActivityAt, stage?.rottenDays, stage?.mappedStatus || deal.stage) : Boolean(deal.isRotten), nextActivityAt: getNextActivityDate(deal.id, activeTasks) };
+    const pipeline = pipelines.find((item) => item.id === (deal.pipelineId || activePipelineId)) || activePipeline;
+    const globalStaleDays = pipeline?.globalStaleDays ?? null;
+    // §1: three-tier staleness when the client can compute it; otherwise preserve
+    // the server-computed rottenness (e.g. mocked stages without thresholds).
+    const hasThresholds = Boolean(deal.lastActivityAt) && (Boolean(stage?.rottenDays) || Boolean(stage?.staleDays) || Boolean(globalStaleDays));
+    const staleState: StaleState = hasThresholds
+      ? getStaleState(deal.lastActivityAt ?? null, stage?.rottenDays ?? null, stage?.staleDays ?? null, globalStaleDays, stage?.mappedStatus || deal.stage)
+      : 'fresh';
+    const parsedActivity = parseActivityDate(deal.lastActivityAt);
+    return {
+      ...deal,
+      staleState,
+      isRotten: hasThresholds ? staleState !== 'fresh' : Boolean(deal.isRotten),
+      daysSinceLastActivity: deal.daysSinceLastActivity ?? (parsedActivity ? daysSinceTehranDay(parsedActivity) : undefined),
+      nextActivityAt: getNextActivityDate(deal.id, activeTasks),
+    };
   });
 
   return {
