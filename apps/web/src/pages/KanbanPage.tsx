@@ -9,25 +9,37 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Plus, AlertCircle, RefreshCw, Columns3, TrendingUp, Calendar } from 'lucide-react';
 import { useKanbanDeals } from '../features/kanban/hooks/useKanbanDeals';
 import { KanbanBoard } from '../features/kanban/components/KanbanBoard';
 import { KanbanFilterBar } from '../features/kanban/components/KanbanFilterBar';
 import { DealCard } from '../features/kanban/components/DealCard';
 import { DealCreateModal } from '../features/kanban/components/DealCreateModal';
+import { isDueTodayOrOverdue } from '../features/kanban/components/NextActivityIndicator';
+import { PipelineTransferModal } from '../features/kanban/components/PipelineTransferModal';
 import { LossReasonModal } from '../features/deals/components/LossReasonModal';
+import { ActivityCreateModal } from '../features/activities/components/ActivityCreateModal';
 import { formatToman, toPersianDigits } from '../lib/currency';
 import { getJalaliParts, PERSIAN_MONTH_NAMES } from '../lib/jalali';
-import { Opportunity } from '../types/espocrm';
+import { BidarLossReason, EspoListResponse, Opportunity } from '../types/espocrm';
+import { apiClient } from '../lib/api-client';
+import { SavedFiltersPanel } from '../features/saved-filters/SavedFiltersPanel';
+import { matchesSavedWhere, SavedWhere } from '../features/saved-filters/matchesSavedWhere';
+import { forecastAmounts } from '../features/kanban/forecast';
+import { usePermissions } from '../features/auth/usePermissions';
+import { useAuth } from '../features/auth/hooks/useAuth';
 
 export interface KanbanPageProps {
   onNewDeal?: () => void;
   onSelectDeal?: (dealId: string) => void;
 }
 
-export type KanbanViewMode = 'kanban' | 'forecast';
+export type KanbanViewMode = 'kanban' | 'forecast' | 'list';
 
 export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal }) => {
+  const permissions = usePermissions();
+  const { user } = useAuth();
   const {
     deals,
     stages,
@@ -42,8 +54,34 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
   } = useKanbanDeals();
 
   const [viewMode, setViewMode] = useState<KanbanViewMode>('kanban');
+  const [dealKpiFilter, setDealKpiFilter] = useState<'open' | 'lost' | 'won' | null>(null);
   const [onlyRotten, setOnlyRotten] = useState(false);
+  const [onlyDueTodayOrOverdue, setOnlyDueTodayOrOverdue] = useState(false);
+  const [onlyWithoutActivity, setOnlyWithoutActivity] = useState(false);
+  const [selectedLeadSourceId, setSelectedLeadSourceId] = useState('');
+  const [createdAfter, setCreatedAfter] = useState('');
+  const [dealType, setDealType] = useState('all');
+  const [tagFilter, setTagFilter] = useState('');
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [savedWhere, setSavedWhere] = useState<SavedWhere>();
+  const [savedColumns, setSavedColumns] = useState<string[]>();
+  const [pipelineTransferDealId, setPipelineTransferDealId] = useState<string | null>(null);
+  const [activityDeal, setActivityDeal] = useState<Opportunity | null>(null);
+  const [selectedDealIds, setSelectedDealIds] = useState<string[]>([]);
+  const [bulkStageId, setBulkStageId] = useState('');
+  const [bulkAssignedUserId, setBulkAssignedUserId] = useState('');
+  const [exportError, setExportError] = useState('');
+  const lossReasonsQuery = useQuery<EspoListResponse<BidarLossReason>>({
+    queryKey: ['bidarLossReasons'],
+    queryFn: () => apiClient.get('/BidarLossReason?maxSize=100'),
+    staleTime: 1000 * 60 * 5,
+  });
+  const leadSourcesQuery = useQuery<EspoListResponse<{ id: string; name: string; isActive?: boolean }>>({
+    queryKey: ['bidarLeadSources'],
+    queryFn: () => apiClient.get('/BidarLeadSource?maxSize=100'),
+    staleTime: 1000 * 60 * 5,
+  });
 
   // GAP-01: Loss reason modal state
   const [pendingLoss, setPendingLoss] = useState<{
@@ -58,13 +96,38 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
   const [createStageId, setCreateStageId] = useState<string | undefined>();
 
   const activePipeline = pipelines.find((p) => p.id === selectedPipelineId);
+  const canViewDealAmount = (deal: Opportunity) => permissions.canReadDealAmount || !user?.id || deal.assignedUserId === user.id;
   const pipelineTitle = activePipeline?.name || 'کاریز فروش اصلی';
+  const assignees = useMemo(() => {
+    const users = new Map<string, string>();
+    deals.forEach((deal) => { if (deal.assignedUserId) users.set(deal.assignedUserId, deal.assignedUserName || deal.assignedUserId); });
+    return [...users].map(([id, name]) => ({ id, name }));
+  }, [deals]);
 
-  const filteredDeals = useMemo(() => {
+  const preKpiDeals = useMemo(() => {
     return deals.filter((deal) => {
+      if (!matchesSavedWhere(deal as unknown as Record<string, unknown>, savedWhere)) return false;
       if (onlyRotten && !deal.isRotten) {
         return false;
       }
+      if (onlyDueTodayOrOverdue) {
+        if (!isDueTodayOrOverdue(deal.nextActivityAt)) return false;
+      }
+      if (onlyWithoutActivity && deal.nextActivityAt) return false;
+      if (selectedLeadSourceId && deal.bidarLeadSourceId !== selectedLeadSourceId) return false;
+      if (createdAfter && (!deal.createdAt || deal.createdAt.slice(0, 10) < createdAfter)) return false;
+      if (dealType !== 'all') {
+        const status = deal.stage || '';
+        if (dealType === 'open' && ['Closed Won', 'Closed Lost'].includes(status)) return false;
+        if (dealType === 'won' && status !== 'Closed Won') return false;
+        if (dealType === 'lost' && status !== 'Closed Lost') return false;
+      }
+      if (tagFilter.trim()) {
+        const tags = (deal as Opportunity & { tags?: string[] | string }).tags;
+        const normalizedTags = Array.isArray(tags) ? tags.join(' ') : (tags || '');
+        if (!normalizedTags.toLocaleLowerCase().includes(tagFilter.trim().toLocaleLowerCase())) return false;
+      }
+      if (selectedAssigneeId && deal.assignedUserId !== selectedAssigneeId) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         const matchesName = deal.name?.toLowerCase().includes(q);
@@ -76,15 +139,48 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
       }
       return true;
     });
-  }, [deals, onlyRotten, searchQuery]);
+  }, [deals, onlyRotten, onlyDueTodayOrOverdue, onlyWithoutActivity, selectedLeadSourceId, createdAfter, dealType, tagFilter, selectedAssigneeId, searchQuery, savedWhere]);
+
+  const getDealStatus = (deal: Opportunity) => stages.find((stage) => stage.id === deal.pipelineStageId)?.mappedStatus || deal.stage;
+  const filteredDeals = useMemo(() => preKpiDeals.filter((deal) => {
+    if (!dealKpiFilter) return true;
+    const status = getDealStatus(deal);
+    if (dealKpiFilter === 'won') return status === 'Closed Won';
+    if (dealKpiFilter === 'lost') return status === 'Closed Lost';
+    return status !== 'Closed Won' && status !== 'Closed Lost';
+  }), [preKpiDeals, dealKpiFilter, stages]);
+  const canViewAggregateAmounts = permissions.canReadDealAmount || filteredDeals.every(canViewDealAmount);
+  const dealKpis = useMemo(() => {
+    const isWon = (deal: Opportunity) => getDealStatus(deal) === 'Closed Won';
+    const isLost = (deal: Opportunity) => getDealStatus(deal) === 'Closed Lost';
+    const summarize = (items: Opportunity[]) => ({ count: items.length, amount: items.reduce((total, deal) => total + (Number(deal.amount) || 0), 0) });
+    return { open: summarize(preKpiDeals.filter((deal) => !isWon(deal) && !isLost(deal))), lost: summarize(preKpiDeals.filter(isLost)), won: summarize(preKpiDeals.filter(isWon)), total: summarize(preKpiDeals) };
+  }, [preKpiDeals, stages]);
 
   const totalAmount = filteredDeals.reduce((sum, d) => sum + (d.amount || 0), 0);
+
+  const exportSelectedDeals = async () => {
+    if (!selectedDealIds.length) return;
+    try {
+      setExportError('');
+      const ids = encodeURIComponent(selectedDealIds.join(','));
+      const blob = await apiClient.getBlob(`/BidarExport/Opportunity?ids=${ids}`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'selected-opportunities.csv';
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : 'خروجی معاملات انتخاب‌شده ناموفق بود.');
+    }
+  };
 
   // GAP-06: Group deals by Jalali month for Forecast view
   const forecastMonths = useMemo(() => {
     const groups: Record<
       string,
-      { key: string; label: string; year: number; month: number; deals: Opportunity[]; totalAmount: number }
+      { key: string; label: string; year: number; month: number; deals: Opportunity[]; totalAmount: number; expectedAmount: number; closedAmount: number }
     > = {};
 
     const unscheduled: Opportunity[] = [];
@@ -107,10 +203,13 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
         const label = `${monthName} ${toPersianDigits(year)}`;
 
         if (!groups[key]) {
-          groups[key] = { key, label, year, month, deals: [], totalAmount: 0 };
+          groups[key] = { key, label, year, month, deals: [], totalAmount: 0, expectedAmount: 0, closedAmount: 0 };
         }
         groups[key].deals.push(deal);
         groups[key].totalAmount += deal.amount || 0;
+        const amounts = forecastAmounts([deal], stages);
+        groups[key].expectedAmount += amounts.expected;
+        groups[key].closedAmount += amounts.closed;
       } catch {
         unscheduled.push(deal);
       }
@@ -123,6 +222,7 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
 
     if (unscheduled.length > 0) {
       const unscheduledAmount = unscheduled.reduce((sum, d) => sum + (d.amount || 0), 0);
+      const unscheduledForecast = forecastAmounts(unscheduled, stages);
       sortedGroups.push({
         key: 'unscheduled',
         label: 'بدون تاریخ سررسید',
@@ -130,11 +230,13 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
         month: 99,
         deals: unscheduled,
         totalAmount: unscheduledAmount,
+        expectedAmount: unscheduledForecast.expected,
+        closedAmount: unscheduledForecast.closed,
       });
     }
 
     return sortedGroups;
-  }, [filteredDeals]);
+  }, [filteredDeals, stages]);
 
   // Handle stage move and intercept Closed Lost
   const handleMoveDeal = (dealId: string, targetStageId: string, targetStageName: string) => {
@@ -167,11 +269,11 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
     setIsCreateModalOpen(true);
   };
 
-  const handleConfirmLoss = async (lossReason: string, lossReasonNote: string) => {
+  const handleConfirmLoss = async (lossReason: string, lossReasonNote: string, customReasonId?: string) => {
     if (!pendingLoss) return;
     const { dealId, targetStageId, targetStageName } = pendingLoss;
     setPendingLoss(null);
-    await moveDeal(dealId, targetStageId, targetStageName, lossReason, lossReasonNote).catch(() => {});
+    await moveDeal(dealId, targetStageId, targetStageName, lossReason, lossReasonNote, customReasonId).catch(() => {});
   };
 
   if (isLoading) {
@@ -234,6 +336,14 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
             </button>
             <button
               type="button"
+              data-testid="view-tab-list"
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${viewMode === 'list' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'}`}
+            >
+              <span>فهرست</span>
+            </button>
+            <button
+              type="button"
               data-testid="view-tab-forecast"
               onClick={() => setViewMode('forecast')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition cursor-pointer ${
@@ -261,20 +371,38 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
             className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>معامله جدید</span>
+            <span>افزودن معامله</span>
           </button>
         </div>
       </div>
 
       {/* Filter and Pipeline Bar */}
+      <SavedFiltersPanel entityType="Opportunity" onApply={(where, columns) => { setSavedWhere(where); setSavedColumns(columns); }} />
       <KanbanFilterBar
         pipelines={pipelines}
         selectedPipelineId={selectedPipelineId}
         onSelectPipeline={setSelectedPipelineId}
         onlyRotten={onlyRotten}
         onToggleOnlyRotten={() => setOnlyRotten((prev) => !prev)}
+        onlyDueTodayOrOverdue={onlyDueTodayOrOverdue}
+        onToggleOnlyDue={() => setOnlyDueTodayOrOverdue((prev) => !prev)}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        assignees={assignees}
+        selectedAssigneeId={selectedAssigneeId}
+        onSelectAssignee={setSelectedAssigneeId}
+        onlyWithoutActivity={onlyWithoutActivity}
+        onToggleOnlyWithoutActivity={() => setOnlyWithoutActivity((value) => !value)}
+        onClearFilters={() => { setOnlyRotten(false); setOnlyWithoutActivity(false); setSelectedLeadSourceId(''); setCreatedAfter(''); setDealType('all'); setTagFilter(''); setSelectedAssigneeId(''); setSearchQuery(''); }}
+        leadSources={leadSourcesQuery.data?.list || []}
+        selectedLeadSourceId={selectedLeadSourceId}
+        onSelectLeadSource={setSelectedLeadSourceId}
+        createdAfter={createdAfter}
+        onCreatedAfterChange={setCreatedAfter}
+        dealType={dealType}
+        onDealTypeChange={setDealType}
+        tagFilter={tagFilter}
+        onTagFilterChange={setTagFilter}
       />
 
       {/* Error Alert with Dismiss */}
@@ -304,9 +432,26 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
             stages={stages}
             deals={filteredDeals}
             onSelectDeal={onSelectDeal}
+            onCreateActivity={setActivityDeal}
             onQuickAddDeal={handleQuickAdd}
             onMoveDeal={handleMoveDeal}
+            onRequestPipelineTransfer={setPipelineTransferDealId}
+            canViewAmount={canViewDealAmount}
+            showAggregateAmounts={canViewAggregateAmounts}
           />
+        ) : viewMode === 'list' ? (
+          <section className="space-y-3" aria-label="فهرست معاملات">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="شاخص‌های معاملات">
+              {([
+                ['open', 'معامله جاری', dealKpis.open], ['lost', 'معامله ناموفق', dealKpis.lost], ['won', 'معامله موفق', dealKpis.won], ['total', 'تعداد کل', dealKpis.total],
+              ] as const).map(([key, label, summary]) => <button key={key} type="button" aria-pressed={key === 'total' ? dealKpiFilter === null : dealKpiFilter === key} onClick={() => setDealKpiFilter(key === 'total' || dealKpiFilter === key ? null : key)} className="grid gap-1 rounded-xl border bg-white p-4 text-right shadow-sm transition hover:border-emerald-400 dark:bg-slate-900">
+                <span className="text-xs text-slate-500">{label}</span><strong className="text-xl">{toPersianDigits(summary.count)}</strong><span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">{canViewAggregateAmounts ? formatToman(summary.amount) : '••••••'}</span>
+              </button>)}
+            </div>
+            {selectedDealIds.length > 0 && <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-3 dark:bg-slate-900"><span className="text-xs">{toPersianDigits(selectedDealIds.length)} معامله انتخاب شد</span>{permissions.canMassUpdate && permissions.canEditOpportunity && <><select aria-label="مرحله جدید برای گروه" value={bulkStageId} onChange={(event) => setBulkStageId(event.target.value)} className="rounded border p-2 text-xs"><option value="">انتخاب مرحله</option>{stages.filter((stage) => stage.mappedStatus !== 'Closed Lost').map((stage) => <option key={stage.id} value={stage.id}>{stage.name}</option>)}</select><button type="button" disabled={!bulkStageId} onClick={async () => { const stage = stages.find((item) => item.id === bulkStageId); if (!stage) return; for (const id of selectedDealIds) await moveDeal(id, stage.id, stage.name); setSelectedDealIds([]); await refetch(); }} className="rounded bg-emerald-600 px-3 py-2 text-xs text-white disabled:opacity-50">تغییر مرحله معاملات انتخاب‌شده</button>{permissions.canReassignOpportunity && <><select aria-label="مسئول جدید برای گروه" value={bulkAssignedUserId} onChange={(event) => setBulkAssignedUserId(event.target.value)} className="rounded border p-2 text-xs"><option value="">انتخاب مسئول</option>{assignees.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select><button type="button" disabled={!bulkAssignedUserId} onClick={async () => { try { await Promise.all(selectedDealIds.map((id) => apiClient.patch(`/Opportunity/${encodeURIComponent(id)}`, { assignedUserId: bulkAssignedUserId }))); setSelectedDealIds([]); setBulkAssignedUserId(''); await refetch(); } catch (cause) { setExportError(cause instanceof Error ? cause.message : 'تغییر مسئول معاملات ناموفق بود.'); } }} className="rounded border px-3 py-2 text-xs disabled:opacity-50">تغییر مسئول معاملات انتخاب‌شده</button></>}</>}{permissions.canExport && <button type="button" onClick={() => void exportSelectedDeals()} className="rounded border px-3 py-2 text-xs">خروجی معاملات انتخاب‌شده</button>}</div>}
+            {exportError && <p role="alert" className="text-sm text-rose-600">{exportError}</p>}
+            <div className="overflow-x-auto rounded-xl border bg-white dark:bg-slate-900"><table className="w-full text-right text-sm"><thead><tr className="border-b text-xs text-slate-500"><th className="p-3"><label className="flex items-center gap-1"><input aria-label="انتخاب این صفحه" type="checkbox" checked={filteredDeals.length>0&&filteredDeals.every((deal)=>selectedDealIds.includes(deal.id))} onChange={(event)=>setSelectedDealIds((current)=>event.target.checked?[...new Set([...current,...filteredDeals.map((deal)=>deal.id)])]:current.filter((id)=>!filteredDeals.some((deal)=>deal.id===id)))} />انتخاب</label></th>{(!savedColumns || savedColumns.includes('name')) && <th className="p-3">معامله</th>}<th className="p-3">شرکت</th>{(!savedColumns || savedColumns.includes('stage')) && <th className="p-3">مرحله</th>}<th className="p-3">مسئول</th>{(!savedColumns || savedColumns.includes('amount')) && <th className="p-3">مبلغ</th>}{savedColumns?.includes('closeDate') && <th className="p-3">تاریخ بستن</th>}{savedColumns?.includes('currencyCode') && <th className="p-3">ارز</th>}</tr></thead><tbody className="divide-y">{filteredDeals.map((deal) => <tr key={deal.id}><td className="p-3"><input aria-label={`انتخاب معامله ${deal.name}`} type="checkbox" checked={selectedDealIds.includes(deal.id)} onChange={(event) => setSelectedDealIds((current) => event.target.checked ? [...current, deal.id] : current.filter((id) => id !== deal.id))} /></td>{(!savedColumns || savedColumns.includes('name')) && <td className="p-3"><button type="button" onClick={() => onSelectDeal?.(deal.id)} className="font-medium text-emerald-700">{deal.name}</button></td>}<td className="p-3">{deal.accountName || deal.contactName || '—'}</td>{(!savedColumns || savedColumns.includes('stage')) && <td className="p-3">{deal.stage}</td>}<td className="p-3">{deal.assignedUserName || '—'}</td>{(!savedColumns || savedColumns.includes('amount')) && <td className="p-3">{canViewDealAmount(deal) ? formatToman(deal.amount || 0) : '••••••'}</td>}{savedColumns?.includes('closeDate') && <td className="p-3">{deal.closeDate || '—'}</td>}{savedColumns?.includes('currencyCode') && <td className="p-3">{deal.currencyCode || '—'}</td>}</tr>)}</tbody></table></div>
+          </section>
         ) : (
           /* GAP-06: Forecast View Columns */
           <div
@@ -337,9 +482,11 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
                         {toPersianDigits(group.deals.length)}
                       </span>
                     </div>
-                    <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 font-mono text-left" dir="ltr">
-                      {formatToman(group.totalAmount)}
-                    </div>
+                    {canViewAggregateAmounts && <div className="space-y-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 font-mono text-left" dir="ltr">
+                      <div>ارزش کل: {formatToman(group.totalAmount)}</div>
+                      <div>فروش قطعی: {formatToman(group.closedAmount)}</div>
+                      <div>مورد انتظار: {formatToman(group.expectedAmount + group.closedAmount)}</div>
+                    </div>}
                   </div>
 
                   {/* Deals List */}
@@ -348,7 +495,9 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
                       <DealCard
                         key={deal.id}
                         deal={deal}
+                        showAmount={canViewDealAmount(deal)}
                         onClick={onSelectDeal ? () => onSelectDeal(deal.id) : undefined}
+                        onCreateActivity={setActivityDeal}
                       />
                     ))}
                   </div>
@@ -360,11 +509,20 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
       </div>
 
       {/* GAP-01: Loss Reason Modal */}
+      {pipelineTransferDealId && <PipelineTransferModal
+        dealId={pipelineTransferDealId}
+        sourcePipelineId={selectedPipelineId}
+        pipelines={pipelines}
+        onClose={() => setPipelineTransferDealId(null)}
+        onTransferred={() => { setPipelineTransferDealId(null); void refetch(); }}
+      />}
+
       <LossReasonModal
         isOpen={Boolean(pendingLoss)}
         dealName={pendingLoss?.dealName}
         onConfirm={handleConfirmLoss}
         onClose={() => setPendingLoss(null)}
+        dynamicReasons={lossReasonsQuery.data?.list || []}
       />
 
       {/* Quick Deal Create Modal */}
@@ -381,6 +539,12 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
           await refetch();
         }}
       />
+      {activityDeal && <ActivityCreateModal
+        isOpen
+        onClose={() => setActivityDeal(null)}
+        initialData={{ parentId: activityDeal.id, parentType: 'Opportunity', name: `پیگیری ${activityDeal.name}` }}
+        onSuccess={async () => { setActivityDeal(null); await refetch(); }}
+      />}
     </div>
   );
 };

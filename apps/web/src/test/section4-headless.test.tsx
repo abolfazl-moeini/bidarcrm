@@ -66,7 +66,7 @@ describe('Section 4 Headless SPA Remediation (Kanban DnD, Enum Mapping & UI Stan
       },
     ];
 
-    render(<KanbanBoard stages={stages} deals={deals} onMoveDeal={vi.fn()} />);
+    renderWithClient(<KanbanBoard stages={stages} deals={deals} onMoveDeal={vi.fn()} />);
 
     const col1 = screen.getByTestId('kanban-column-stage-1');
     const col2 = screen.getByTestId('kanban-column-stage-2');
@@ -182,7 +182,7 @@ describe('Section 4 Headless SPA Remediation (Kanban DnD, Enum Mapping & UI Stan
       amount: 10000000,
     };
 
-    render(<DealCard deal={deal} onClick={onClick} />);
+    renderWithClient(<DealCard deal={deal} onClick={onClick} />);
     const card = screen.getByTestId('deal-card-deal-drag-click');
     const dt = createDataTransfer();
 
@@ -201,6 +201,17 @@ describe('Section 4 Headless SPA Remediation (Kanban DnD, Enum Mapping & UI Stan
     vi.advanceTimersByTime(60);
     fireEvent.click(card);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the deal amount when the role field ACL denies price visibility', () => {
+    const deal: Opportunity = { id: 'restricted-price', name: 'مبلغ محرمانه', amount: 10000000 };
+    renderWithClient(<DealCard deal={deal} showAmount={false} />);
+    expect(screen.queryByText(/۱۰,۰۰۰,۰۰۰ تومان/)).not.toBeInTheDocument();
+  });
+
+  it('highlights rotten deals with an amber card background', () => {
+    renderWithClient(<DealCard deal={{ id: 'rotten-yellow', name: 'معامله راکد', isRotten: true }} />);
+    expect(screen.getByTestId('deal-card-rotten-yellow')).toHaveClass('bg-amber-50');
   });
 
   it('Test 4: rolls back optimistic move and displays Persian error alert when server PATCH fails', async () => {

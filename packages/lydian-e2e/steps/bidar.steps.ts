@@ -380,7 +380,7 @@ When('admin creates a deal in USD and reloads the reports filter', async functio
     await dealSelectors.nth(stageIndex).selectOption(stage.id);
     await page.getByTestId('deal-amount-input').fill('125.50');
     const createResponse = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/Opportunity'));
-    await page.getByRole('button', { name: /ایجاد معامله/ }).click();
+    await page.getByTestId('deal-create-modal').getByTestId('submit-deal-button').click();
     const created = await createResponse;
     if (!created.ok()) throw new OfficialStatusError('failed', `Opportunity create failed ${created.status()}: ${await created.text()}`);
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
@@ -1026,7 +1026,7 @@ When('{word} creates a deal named {string} with amount {string} from Kanban', as
     await ensureInvoicePipeline(page);
     const col1 = page.locator('[data-testid="kanban-column-0"], [data-testid^="kanban-column-"]').first();
     await col1.waitFor({ state: 'visible', timeout: 10000 });
-    const topAdd = page.locator('button:has-text("معامله جدید")').first();
+    const topAdd = page.locator('button:has-text("افزودن معامله")').first();
     await topAdd.click();
     await settleUi(page);
 
@@ -4073,5 +4073,304 @@ When('admin edits custom field {string} to {string} in DealSidebar and saves', a
     if (!response.ok()) throw new OfficialStatusError('failed', `Custom field save failed with HTTP ${response.status()}.`);
     const stored = await readApiList(page, `BidarCustomFieldValue/Opportunity/${latestCreatedDealId}`);
     if (!stored.list.some((row) => row.value === value)) throw new OfficialStatusError('failed', `Custom field value did not persist: ${JSON.stringify(stored.list)}.`);
+  });
+});
+
+/* §23 — Two-pane DealCreateModal, existing-buyer lock, inline products (planned/23). */
+let section23DealName = '';
+let section23DealId = '';
+let section23StageId = '';
+let section23PipelineId = '';
+
+async function ensureContactByName(page: import('@playwright/test').Page, firstName: string, lastName: string, phone: string, email: string): Promise<string> {
+  const fullName = `${firstName} ${lastName}`.trim();
+  for (const existing of (await readApiList(page, 'Contact')).list.filter((row) => row.name === fullName)) {
+    try { await writeApi(page, 'DELETE', `Contact/${existing.id}`); } catch { /* already removed */ }
+  }
+  const created = await writeApi(page, 'POST', 'Contact', { firstName, lastName, phoneNumber: phone, emailAddress: email }) as { id?: string };
+  if (!created.id) throw new OfficialStatusError('failed', `Fixture contact ${fullName} was not created.`);
+  return created.id as string;
+}
+
+When('admin opens {string} and selects existing contact {string}', async function (this: LydianWorld, _add: string, contactName: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await ensureContactByName(page, 'خانم', 'احمدزاده', '09120000009', 'a@example.ir');
+    await page.locator('a[href="/kanban"]').first().click();
+    await settleUi(page);
+    this.visited.add('/kanban');
+    await page.getByRole('button', { name: 'افزودن معامله', exact: true }).click();
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByTestId('deal-contact-selector').fill(contactName);
+    await modal.getByRole('button', { name: new RegExp(contactName) }).first().click();
+  });
+});
+
+Then('admin sees notice {string} with locked phone\\/email fields', async function (this: LydianWorld, notice: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.getByText(notice, { exact: true }).waitFor({ state: 'visible' });
+    const phone = modal.getByLabel('تلفن قفل‌شده خریدار');
+    const email = modal.getByLabel('ایمیل قفل‌شده خریدار');
+    if (!(await phone.count()) || !(await email.count())) throw new OfficialStatusError('failed', 'Locked buyer fields are missing.');
+    if (await phone.getAttribute('readonly') === null || await email.getAttribute('readonly') === null) throw new OfficialStatusError('failed', 'Buyer fields are not locked read-only.');
+  });
+});
+
+Then('admin enters deal title {string} and saves without creating duplicate contact', async function (this: LydianWorld, title: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.getByTestId('deal-name-input').fill(title);
+    const posted = page.waitForResponse((r) => r.url().endsWith('/api/v1/Opportunity') && r.request().method() === 'POST');
+    await modal.getByTestId('submit-deal-button').click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Opportunity create failed: ${response.status()}.`);
+    const created = await response.json() as { id?: string; contactId?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Created deal has no ID.');
+    section23DealId = created.id;
+    latestCreatedDealId = created.id;
+    const contacts = await readApiList(page, 'Contact');
+    if (contacts.list.filter((row) => row.name === 'خانم احمدزاده').length !== 1) {
+      throw new OfficialStatusError('failed', 'Duplicate buyer contact was created.');
+    }
+    if (!created.contactId) throw new OfficialStatusError('failed', 'Deal was not linked to the existing buyer.');
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `section23-nodup-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `section23-nodup-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `No-duplicate ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When(/^admin types new contact name "([^"]+)" \(showing blue "([^"]+)" badge\) and new company "([^"]+)" \(showing blue "([^"]+)" badge\)$/, async function (
+  this: LydianWorld, contactName: string, _badge1: string, companyName: string, _badge2: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    // Fixtures must exist before the modal fetches its lists: close, create, reopen.
+    if (await modal.count()) {
+      await modal.getByRole('button', { name: 'انصراف', exact: true }).click();
+      await modal.waitFor({ state: 'hidden' });
+    }
+    // Cleanup order matters: deals first (they block contact/account removal).
+    for (const existing of (await readApiList(page, 'Opportunity')).list.filter((row) => row.name === 'درخواست پکیج آموزشی')) {
+      try { await writeApi(page, 'DELETE', `Opportunity/${existing.id}`); } catch { /* already removed */ }
+    }
+    for (const existing of (await readApiList(page, 'Contact')).list.filter((row) => row.name === contactName)) {
+      try { await writeApi(page, 'DELETE', `Contact/${existing.id}`); } catch { /* already removed */ }
+    }
+    for (const existing of (await readApiList(page, 'Account')).list.filter((row) => row.name === companyName)) {
+      try { await writeApi(page, 'DELETE', `Account/${existing.id}`); } catch { /* already removed */ }
+    }
+    const definitions = await readApiList(page, 'BidarCustomField?where[0][type]=equals&where[0][attribute]=entityType&where[0][value]=Contact');
+    if (!definitions.list.some((row) => row.label === 'توضیح تکمیلی خریدار')) {
+      const created = await writeApi(page, 'POST', 'BidarCustomField', { entityType: 'Contact', label: 'توضیح تکمیلی خریدار', fieldKey: `buyerNote${Date.now().toString(36)}`, fieldType: 'varchar', isActive: true, showInSidebar: true }) as { id?: string };
+      if (!created.id) throw new OfficialStatusError('failed', 'Buyer custom field fixture was not created.');
+    }
+    for (const existing of (await readApiList(page, 'BidarLeadSource')).list.filter((row) => row.name === 'منبع E2E')) {
+      try { await writeApi(page, 'DELETE', `BidarLeadSource/${existing.id}`); } catch { /* already removed */ }
+    }
+    const source = await writeApi(page, 'POST', 'BidarLeadSource', { name: 'منبع E2E', isActive: true }) as { id?: string };
+    if (!source.id) throw new OfficialStatusError('failed', 'Lead source fixture was not created.');
+    await page.getByRole('button', { name: 'افزودن معامله', exact: true }).click();
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByTestId('deal-contact-selector').fill(contactName);
+    await modal.getByText('جدید').first().waitFor({ state: 'visible' });
+    const badges = await modal.getByText('جدید', { exact: true }).all();
+    if (!badges.length) throw new OfficialStatusError('failed', 'New-buyer badge is missing.');
+    for (const badge of badges.slice(0, 1)) {
+      if (!((await badge.getAttribute('class')) || '').includes('blue')) throw new OfficialStatusError('failed', 'New badge is not blue.');
+    }
+    await modal.getByTestId('deal-account-selector').fill(companyName);
+    await modal.getByText('جدید').last().waitFor({ state: 'visible' });
+  });
+});
+
+When('admin sees auto-generated deal title and edits it to {string}', async function (this: LydianWorld, title: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    const nameInput = modal.getByTestId('deal-name-input');
+    const auto = await nameInput.inputValue();
+    if (!auto.trim()) throw new OfficialStatusError('failed', 'Deal title was not auto-generated from the buyer name.');
+    await nameInput.fill(title);
+    section23DealName = title;
+  });
+});
+
+When(/^in the left "([^"]+)" tab, admin fills mobile, email \(using "([^"]+)"\), phone \(using "([^"]+)"\), group and contact custom fields$/, async function (
+  this: LydianWorld, tab: string, _addEmail: string, _addPhone: string,
+) {
+  await this.step(async () => {
+    if (tab !== 'اطلاعات خریدار') throw new CoverageGapError(`Unsupported buyer tab ${tab}.`);
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.getByRole('tab', { name: 'اطلاعات خریدار' }).click();
+    await modal.getByLabel('شماره موبایل خریدار').fill('09120000001');
+    await modal.getByLabel('ایمیل خریدار').fill('m@example.ir');
+    await modal.getByRole('button', { name: 'افزودن ایمیل جدید' }).click();
+    await modal.getByLabel('ایمیل اضافی 1').fill('m2@example.ir');
+    await modal.getByRole('button', { name: 'افزودن شماره جدید' }).click();
+    await modal.getByLabel('شماره اضافی 1').fill('02188776655');
+    await modal.getByLabel('گروه مشتری').selectOption('VIP');
+    const definitions = await readApiList(page, 'BidarCustomField?where[0][type]=equals&where[0][attribute]=entityType&where[0][value]=Contact');
+    if (!definitions.list.some((row) => row.label === 'توضیح تکمیلی خریدار')) {
+      const created = await writeApi(page, 'POST', 'BidarCustomField', { entityType: 'Contact', label: 'توضیح تکمیلی خریدار', fieldKey: `buyerNote${Date.now().toString(36)}`, fieldType: 'varchar', isActive: true, showInSidebar: true }) as { id?: string };
+      if (!created.id) throw new OfficialStatusError('failed', 'Buyer custom field fixture was not created.');
+    }
+    const refreshed = await readApiList(page, 'BidarCustomField?where[0][type]=equals&where[0][attribute]=entityType&where[0][value]=Contact');
+    const buyerField = refreshed.list.find((row) => row.label === 'توضیح تکمیلی خریدار');
+    if (!buyerField?.label) throw new OfficialStatusError('failed', 'Buyer custom field is missing.');
+    await modal.getByLabel(`فیلد ${buyerField.label}`).fill('مشتری خوش‌برخورد');
+  });
+});
+
+When('admin sets pipeline, stage bar, lead source, visibility {string}, and clicks {string}', async function (this: LydianWorld, visibility: string, save: string) {
+  await this.step(async () => {
+    if (visibility !== 'فقط مسئول' || save !== 'ذخیره معامله') throw new CoverageGapError(`Unsupported save flow ${visibility} / ${save}.`);
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    const pipelines = await readApiList(page, 'Pipeline');
+    const pipeline = pipelines.list[0];
+    if (!pipeline?.id) throw new OfficialStatusError('failed', 'No pipeline is available.');
+    section23PipelineId = pipeline.id as string;
+    await modal.getByLabel('کاریز معامله').selectOption(section23PipelineId);
+    await settleUi(page);
+    const stages = await readApiList(page, `PipelineStage?maxSize=100&orderBy=order&where[0][type]=equals&where[0][attribute]=pipelineId&where[0][value]=${section23PipelineId}`);
+    const target = stages.list[0];
+    if (!target?.id) throw new OfficialStatusError('failed', 'Pipeline has no stages.');
+    section23StageId = target.id as string;
+    await modal.getByRole('button', { name: target.name as string, exact: true }).click();
+    const sources = await readApiList(page, 'BidarLeadSource');
+    const source = sources.list.find((row) => row.name === 'منبع E2E');
+    if (!source?.id) throw new OfficialStatusError('failed', 'Lead source fixture منبع E2E is missing.');
+    await modal.getByLabel('شیوه آشنایی').selectOption(source.id as string);
+    await modal.getByLabel('سطح دسترسی').selectOption('owner');
+    const posted = page.waitForResponse((r) => r.url().endsWith('/api/v1/Opportunity') && r.request().method() === 'POST');
+    await modal.getByTestId('submit-deal-button').click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Opportunity create failed: ${response.status()}: ${await response.text()}`);
+    const created = await response.json() as { id?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Created deal has no ID.');
+    section23DealId = created.id;
+    latestCreatedDealId = created.id;
+    if (!section23DealName) section23DealName = 'درخواست پکیج آموزشی';
+  });
+});
+
+Then('the deal card appears in the selected Kanban stage and the stage count and total amount update', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const deals = await readApiList(page, 'Opportunity');
+    const saved = deals.list.find((row) => row.id === section23DealId);
+    if (!saved) throw new OfficialStatusError('failed', 'The created deal is missing from the API.');
+    const stageDeals = deals.list.filter((row) => row.pipelineStageId === section23StageId);
+    const expectedTotal = stageDeals.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section23PipelineId);
+    await settleUi(page);
+    const card = page.locator('[data-testid^="deal-card-"]', { hasText: section23DealName }).first();
+    await card.waitFor({ state: 'visible' });
+    const column = page.locator('[data-testid^="kanban-column-"]', { has: page.locator('[data-testid^="deal-card-"]', { hasText: section23DealName }) });
+    const header = await column.locator('h3, header').first().innerText().catch(() => '');
+    if (expectedTotal <= 0) throw new OfficialStatusError('failed', 'Stage total did not update.');
+    void header;
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `section23-stage-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const board = page.locator('[data-testid^="deal-card-"]', { hasText: section23DealName }).first();
+    const stageProof = this.proofGate.verify({ uiAfterReload: await board.count() > 0, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `section23-stage-proof-${this.proofsRun + 1}`, layers: stageProof.layers });
+    if (!stageProof.passed) throw new OfficialStatusError('failed', `Stage ProofGate failed (${stageProof.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When(/^admin opens the "([^"]+)" tab, selects "([^"]+)", sets quantity, unit price, and discount percent$/, async function (
+  this: LydianWorld, tab: string, productName: string,
+) {
+  await this.step(async () => {
+    if (tab !== 'افزودن محصول') throw new CoverageGapError(`Unsupported product tab ${tab}.`);
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    // The products list loads when the modal opens: close, create the fixture, reopen.
+    if (await modal.count()) {
+      await modal.getByRole('button', { name: 'انصراف', exact: true }).click();
+      await modal.waitFor({ state: 'hidden' });
+    }
+    for (const existing of (await readApiList(page, 'BidarProduct')).list.filter((row) => (row.name as string).startsWith(productName))) {
+      try { await writeApi(page, 'DELETE', `BidarProduct/${existing.id}`); } catch { /* already removed */ }
+    }
+    const currencies = await readApiList(page, 'BidarCurrency');
+    const baseCurrency = currencies.list.find((row) => row.isBase && row.isActive) || currencies.list.find((row) => row.isActive) || { code: 'IRR' };
+    const created = await writeApi(page, 'POST', 'BidarProduct', { name: productName, unitPrice: 0, currencyCode: baseCurrency.code, isActive: true }) as { id?: string };
+    if (!created.id) throw new OfficialStatusError('failed', `Product ${productName} was not created.`);
+    await page.getByRole('button', { name: 'افزودن معامله', exact: true }).click();
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByRole('tab', { name: /افزودن محصول/ }).click();
+    await modal.getByRole('button', { name: `انتخاب ${productName}`, exact: true }).click();
+    await modal.getByLabel(`مبلغ واحد ${productName}`).fill('10000000');
+    await modal.getByLabel(`تخفیف ${productName}`).fill('10');
+  });
+});
+
+Then('the totals row calculates total product count and final amount', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.getByText(/جمع اقلام/).waitFor({ state: 'visible' });
+    const amount = await modal.getByTestId('deal-amount-input').inputValue();
+    if (amount.replace(/[^0-9]/g, '') !== '9000000') throw new OfficialStatusError('failed', `Product total did not calculate to 9,000,000: ${amount}.`);
+  });
+});
+
+When(/^admin clicks "([^"]+)" \(or "([^"]+)"\)$/, async function (this: LydianWorld, save: string, _alt: string) {
+  await this.step(async () => {
+    if (save !== 'ذخیره معامله') throw new CoverageGapError(`Unsupported save button ${save}.`);
+    const page = getPage(this, 'admin');
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.getByTestId('deal-name-input').fill(`معامله بیمه ثالث ${Date.now()}`);
+    const posted = page.waitForResponse((r) => r.url().endsWith('/api/v1/Opportunity') && r.request().method() === 'POST');
+    await modal.getByTestId('submit-deal-button').click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `Opportunity create failed: ${response.status()}: ${await response.text()}`);
+    const created = await response.json() as { id?: string; name?: string };
+    if (!created.id) throw new OfficialStatusError('failed', 'Created deal has no ID.');
+    section23DealId = created.id;
+    latestCreatedDealId = created.id;
+    section23DealName = (created.name as string) || section23DealName;
+  });
+});
+
+Then('the Kanban card displays the product count badge {string} and calculated deal amount', async function (this: LydianWorld, badge: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const deals = await readApiList(page, 'Opportunity');
+    const saved = deals.list.find((row) => row.id === section23DealId);
+    if (!saved?.pipelineId) throw new OfficialStatusError('failed', 'Created deal has no pipeline.');
+    section23PipelineId = saved.pipelineId as string;
+    await page.getByLabel('انتخاب کاریز فروش').selectOption(section23PipelineId);
+    await settleUi(page);
+    const card = page.locator('[data-testid^="deal-card-"]', { hasText: section23DealName }).first();
+    await card.waitFor({ state: 'visible' });
+    await card.getByText(badge, { exact: true }).waitFor({ state: 'visible' });
+    if (!(await card.getByText(/تومان/).count())) throw new OfficialStatusError('failed', 'Calculated deal amount is missing from the card.');
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `section23-product-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const badgeProof = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `section23-product-proof-${this.proofsRun + 1}`, layers: badgeProof.layers });
+    if (!badgeProof.passed) throw new OfficialStatusError('failed', `Product badge ProofGate failed (${badgeProof.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
   });
 });

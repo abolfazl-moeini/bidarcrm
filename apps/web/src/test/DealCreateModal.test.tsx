@@ -53,7 +53,7 @@ describe('DealCreateModal Component', () => {
       />
     );
 
-    const submitBtn = screen.getByRole('button', { name: /ایجاد معامله/i });
+    const submitBtn = screen.getByRole('button', { name: /ذخیره معامله/i });
     fireEvent.click(submitBtn);
 
     expect(screen.getByText(/نام معامله الزامی است/i)).toBeInTheDocument();
@@ -85,17 +85,44 @@ describe('DealCreateModal Component', () => {
       target: { value: '۴۵,۰۰۰,۰۰۰' },
     });
 
-    const submitBtn = screen.getByRole('button', { name: /ایجاد معامله/i });
+    const submitBtn = screen.getByRole('button', { name: /ذخیره معامله/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith('/Opportunity', expect.objectContaining({
         name: 'فروش لایسنس سازمانی',
         amount: 45000000,
+        currencyCode: 'IRR',
       }));
     });
 
     expect(onSuccess).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('saves the selected configurable lead source on the new deal', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => {
+      if (endpoint.includes('BidarLeadSource')) return { list: [{ id: 'source-7', name: 'نمایشگاه' }] };
+      return { list: [] };
+    });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 'deal-source', name: 'پیگیری نمایشگاه' });
+    renderWithClient(<DealCreateModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('deal-name-input'), { target: { value: 'پیگیری نمایشگاه' } });
+    await screen.findByRole('option', { name: 'نمایشگاه' });
+    fireEvent.change(screen.getByLabelText('شیوه آشنایی'), { target: { value: 'source-7' } });
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
+    await waitFor(() => expect(postSpy).toHaveBeenCalledWith('/Opportunity', expect.objectContaining({ bidarLeadSourceId: 'source-7' })));
+  });
+
+  it('uses the configured base currency when creating a deal', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => endpoint.startsWith('/BidarCurrency')
+      ? { list: [{ id: 'usd', name: 'دلار آمریکا', code: 'USD', exchangeRate: 500000, precision: 2, isBase: true, isActive: true }] }
+      : { list: [] });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 'deal-usd', name: 'قرارداد دلاری', currencyCode: 'USD' });
+    renderWithClient(<DealCreateModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('deal-name-input'), { target: { value: 'قرارداد دلاری' } });
+    await waitFor(() => expect(screen.getByLabelText('ارز معامله')).toHaveValue('USD'));
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/Opportunity', expect.objectContaining({ name: 'قرارداد دلاری', currencyCode: 'USD' })));
   });
 });
