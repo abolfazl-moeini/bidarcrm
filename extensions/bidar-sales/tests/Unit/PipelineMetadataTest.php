@@ -38,6 +38,18 @@ class PipelineMetadataTest extends TestCase
         $this->assertArrayHasKey('rottenDays', $fields);
         $this->assertSame('int', $fields['rottenDays']['type'] ?? null);
         $this->assertSame(1, $fields['rottenDays']['min'] ?? null);
+        $this->assertSame('int', $fields['staleDays']['type'] ?? null);
+        $this->assertSame('float', $fields['probability']['type'] ?? null);
+    }
+
+    public function testPipelineEntityDefSupportsGlobalStaleThreshold(): void
+    {
+        $pipelineDefFile = $this->metaPath . '/entityDefs/Pipeline.json';
+        $this->assertFileExists($pipelineDefFile);
+        $data = json_decode((string) file_get_contents($pipelineDefFile), true);
+        $this->assertIsArray($data);
+        $this->assertSame('int', $data['fields']['globalStaleDays']['type'] ?? null);
+        $this->assertSame(1, $data['fields']['globalStaleDays']['min'] ?? null);
     }
 
     public function testOpportunityEntityDefHasRottenTrackingFields(): void
@@ -81,7 +93,10 @@ class PipelineMetadataTest extends TestCase
             $this->assertArrayHasKey('customerGroups', $data['fields']);
 
             $cg = $data['fields']['customerGroups'];
-            $this->assertSame('multiEnum', $cg['type'] ?? null);
+            // Dynamic BidarCustomerGroup entities (§21): arbitrary group names must persist,
+            // so the field is a plain jsonArray. The canonical options stay documented for
+            // i18n labels of the five built-in groups.
+            $this->assertSame('jsonArray', $cg['type'] ?? null);
             $this->assertContains('VIP', $cg['options'] ?? []);
             $this->assertContains('Reseller', $cg['options'] ?? []);
             $this->assertContains('Loyal', $cg['options'] ?? []);

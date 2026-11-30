@@ -90,4 +90,36 @@ describe('SettingsPage Security, Error Handling & Styling (A1, A2, C1, C2)', () 
     });
     expect(screen.queryByText('اشتراک سالانه نرم‌افزار')).not.toBeInTheDocument();
   });
+
+  it('opens SMS line settings from the settings message center', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ list: [] });
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'الگوها و خروجی پیامک' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'شماره‌های پیامک' }));
+    expect(await screen.findByRole('region', { name: 'خطوط پیامک' })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/BidarSmsLines');
+  });
+});
+
+describe('SettingsPage tab hash persistence (§21)', () => {
+  it('restores the lead sources tab from the URL hash after reload', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ list: [] });
+    window.location.hash = 'tab=lead_config';
+    try {
+      render(<SettingsPage />);
+      expect(await screen.findByText('شیوه‌های آشنایی، دلایل شکست و گروه مشتری')).toBeInTheDocument();
+      expect(window.location.hash).toBe('#tab=lead_config');
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
+  it('writes the hash when switching tabs', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ list: [] });
+    window.location.hash = '';
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'شیوه‌های آشنایی و گروه‌ها' }));
+    await waitFor(() => expect(window.location.hash).toBe('#tab=lead_config'));
+    window.location.hash = '';
+  });
 });

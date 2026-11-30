@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import App, { normalizePath } from '../App';
 import { authStore } from '../features/auth/authStore';
 import { apiClient } from '../lib/api-client';
+import { queryClient } from '../lib/query-client';
 
 describe('App Routing & History Synchronization', () => {
   beforeEach(() => {
@@ -47,6 +48,42 @@ describe('App Routing & History Synchronization', () => {
     });
   });
 
+  it('renders contacts and companies together in the unified directory mode', async () => {
+    queryClient.clear();
+    vi.spyOn(authStore, 'getState').mockReturnValue({ user: { id: '1', userName: 'admin', name: 'مدیر کل', isAdmin: true }, token: 'valid-token', isAuthenticated: true, isLoading: false, error: null });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => url.includes('BidarCustomerGroup')
+      ? { list: [] }
+      : url.startsWith('/Contact?')
+      ? { list: [{ id: 'contact-unified', name: 'شخص یکپارچه', phoneNumber: '09120000000' }], total: 1 }
+      : { list: [{ id: 'account-unified', name: 'شرکت یکپارچه', phoneNumber: '02100000000' }], total: 1 });
+    window.history.pushState(null, '', '/directory');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'اشخاص و شرکت‌ها' })).toBeInTheDocument();
+    expect(await screen.findByText('شخص یکپارچه')).toBeInTheDocument();
+    expect(await screen.findByText('شرکت یکپارچه')).toBeInTheDocument();
+    const viewSwitcher = screen.getByRole('navigation', { name: 'نوع فهرست' });
+    expect(within(viewSwitcher).getByRole('link', { name: 'اشخاص' })).toHaveAttribute('href', '/contacts');
+    expect(within(viewSwitcher).getByRole('link', { name: 'شرکت‌ها' })).toHaveAttribute('href', '/accounts');
+  });
+
+  it('serves a tokenized public survey before authentication', async () => {
+    vi.spyOn(authStore, 'getState').mockReturnValue({ user: null, token: null, isAuthenticated: false, isLoading: false, error: null });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ name: 'رضایت مشتری', questions: [{ id: 'q1', prompt: 'امتیاز؟', required: true, options: [{ id: 'yes', label: 'بله' }] }] });
+    window.history.pushState(null, '', `/survey/${'a'.repeat(64)}`);
+    render(<App />);
+    expect(await screen.findByText('رضایت مشتری')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ثبت پاسخ' })).toBeInTheDocument();
+  });
+
+  it('serves a tokenized public webform before authentication', async () => {
+    vi.spyOn(authStore, 'getState').mockReturnValue({ user: null, token: null, isAuthenticated: false, isLoading: false, error: null });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ name: 'فرم عمومی', fields: [{ key: 'name', label: 'نام' }], requiredFields: ['name'] });
+    window.history.pushState(null, '', `/webform/${'f'.repeat(64)}`);
+    render(<App />);
+    expect(await screen.findByText('فرم عمومی')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ثبت درخواست' })).toBeInTheDocument();
+  });
+
   it('opens DealCreateModal when clicking "معامله جدید" in the top bar', async () => {
     vi.spyOn(authStore, 'getState').mockReturnValue({
       user: { id: '1', userName: 'admin', name: 'مدیر کل', isAdmin: true },
@@ -65,9 +102,9 @@ describe('App Routing & History Synchronization', () => {
 
     render(<App />);
 
-    const newDealBtn = screen.getByRole('button', { name: /معامله جدید/i });
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    const newDealBtn = screen.getByRole('menuitem', { name: /افزودن معامله/i });
     expect(newDealBtn).toBeInTheDocument();
-
     fireEvent.click(newDealBtn);
 
     await waitFor(() => {

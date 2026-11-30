@@ -1,0 +1,14 @@
+project: bidar-crm-headless
+reset_hook: "GET /api/v1/App/user"
+targets:
+  headless_app:
+    type: web
+    driver: playwright
+    base_url: http://127.0.0.1:18089/app/
+actors:
+  admin:
+    role: admin
+    allowed_targets: [headless_app]
+  reviewer:
+    role: admin
+    allowed_targets: [headless_app]

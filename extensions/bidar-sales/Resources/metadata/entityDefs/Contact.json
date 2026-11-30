@@ -1,7 +1,10 @@
 {
   "fields": {
+    "bidarCustomFieldValues": { "type": "jsonArray", "default": [] },
+    "customerDiscountPercent": { "type": "float", "min": 0, "max": 100, "default": 0 },
+    "reservationToken": { "type": "password", "maxLength": 64 },
     "customerGroups": {
-      "type": "multiEnum",
+      "type": "jsonArray",
       "options": ["VIP", "Reseller", "Loyal", "Exhibition", "FirstPurchase"],
       "default": []
     }

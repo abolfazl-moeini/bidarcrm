@@ -31,3 +31,6 @@ logs/
 
 # AI Driver logs
 .ai-driver/
+
+# Lydian E2E evidence bundles
+packages/lydian-e2e/evidence/

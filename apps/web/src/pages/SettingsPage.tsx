@@ -12,6 +12,12 @@ import {
   Code,
   Settings as SettingsIcon,
   AlertCircle,
+  Columns3,
+  ListFilter,
+  ListPlus,
+  Shield,
+  ShoppingBag,
+  Download,
 } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import {
@@ -21,12 +27,48 @@ import {
   BidarSmsTemplate,
 } from '../types/espocrm';
 import { formatIranCurrency, toPersianDigits } from '../lib/iran-format';
+import { formatCurrencyCodeAmount } from '../lib/currency';
 import { formatJalaliDate } from '../lib/jalali';
+import { PipelineManagement } from '../features/settings/PipelineManagement';
+import { LeadConfiguration } from '../features/settings/LeadConfiguration';
+import { CustomFieldSettings } from '../features/settings/CustomFieldSettings';
+import { VoipSettings } from '../features/settings/VoipSettings';
+import { UserSecuritySettings } from '../features/settings/UserSecuritySettings';
+import { AuditLogSettings } from '../features/settings/AuditLogSettings';
+import { NoteHashtagSettings } from '../features/settings/NoteHashtagSettings';
+import { ImportWizard } from '../features/settings/ImportWizard';
+import { SurveySettings } from '../features/settings/SurveySettings';
+import { CurrencySettings } from '../features/settings/CurrencySettings';
+import { WebformSettings } from '../features/settings/WebformSettings';
+import { WooCommerceSettings } from '../features/settings/WooCommerceSettings';
+import { SepidarSettings } from '../features/settings/SepidarSettings';
+import { ExportCenter } from '../features/settings/ExportCenter';
+import { ReservationSettings } from '../features/settings/ReservationSettings';
+import { SmsLineSettings } from '../features/settings/SmsLineSettings';
+import { SmsRulesSettings } from '../features/settings/SmsRulesSettings';
+import { SmsBulkApprovalSettings } from '../features/settings/SmsBulkApprovalSettings';
+import { SmsMessageHistory } from '../features/settings/SmsMessageHistory';
+import { PaymentAutomationSettings } from '../features/settings/PaymentAutomationSettings';
+import { InvoicePrintSettings } from '../features/settings/InvoicePrintSettings';
 
-type TabType = 'api_keys' | 'products' | 'goals' | 'sms' | 'lead_capture';
+type TabType = 'api_keys' | 'products' | 'goals' | 'sms' | 'lead_capture' | 'pipelines' | 'lead_config' | 'custom_fields' | 'voip' | 'users_security' | 'audit' | 'notes' | 'import' | 'surveys' | 'currencies' | 'webforms' | 'integrations' | 'export' | 'reservations' | 'payment_automation' | 'invoice_print';
+
+const SETTINGS_TAB_IDS: TabType[] = ['api_keys', 'products', 'goals', 'sms', 'lead_capture', 'pipelines', 'lead_config', 'custom_fields', 'voip', 'users_security', 'audit', 'notes', 'import', 'surveys', 'currencies', 'webforms', 'integrations', 'export', 'reservations', 'payment_automation', 'invoice_print'];
+
+/** §21: persist the active settings tab in the URL hash so reloads (ProofGate) keep context. */
+function initialSettingsTab(): TabType {
+  if (typeof window === 'undefined') return 'api_keys';
+  const match = window.location.hash.match(/tab=([a-z_]+)/);
+  if (match && (SETTINGS_TAB_IDS as string[]).includes(match[1])) return match[1] as TabType;
+  return 'api_keys';
+}
 
 export const SettingsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<TabType>('api_keys');
+  const [activeTab, setActiveTabState] = useState<TabType>(initialSettingsTab);
+  const setActiveTab = (tab: TabType) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined') window.location.hash = `tab=${tab}`;
+  };
   const [tabError, setTabError] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -52,6 +94,7 @@ export const SettingsPage: React.FC = () => {
     name: '',
     code: '',
     unitPrice: 0,
+    currencyCode: 'IRR',
     unit: 'عدد',
     isActive: true,
   });
@@ -76,6 +119,7 @@ export const SettingsPage: React.FC = () => {
 
   // Tab 4: SMS Templates state
   const [smsTemplates, setSmsTemplates] = useState<BidarSmsTemplate[]>([]);
+  const [smsSubTab, setSmsSubTab] = useState<'lines' | 'templates' | 'rules' | 'bulk'>('templates');
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(false);
   const [showSmsModal, setShowSmsModal] = useState(false);
   const [smsForm, setSmsForm] = useState({ name: '', body: '', isActive: true });
@@ -292,7 +336,7 @@ export const SettingsPage: React.FC = () => {
       }
       setShowProductModal(false);
       setEditingProduct(null);
-      setProductForm({ name: '', code: '', unitPrice: 0, unit: 'عدد', isActive: true });
+      setProductForm({ name: '', code: '', unitPrice: 0, currencyCode: 'IRR', unit: 'عدد', isActive: true });
     } catch (err: unknown) {
       setModalError(err instanceof Error ? err.message : 'خطا در ذخیره محصول');
     } finally {
@@ -381,6 +425,34 @@ export const SettingsPage: React.FC = () => {
 
       {/* Tabs Bar */}
       <div className="flex border-b border-slate-200 dark:border-slate-800 gap-1 overflow-x-auto pb-px">
+        <button onClick={() => setActiveTab('custom_fields')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'custom_fields' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListPlus className="w-4 h-4" />فیلدهای سفارشی</button>
+        <button onClick={() => setActiveTab('voip')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'voip' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Globe className="w-4 h-4" />تنظیمات ویپ (VoIP)</button>
+        <button onClick={() => setActiveTab('users_security')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'users_security' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Shield className="w-4 h-4" />کاربران و امنیت</button>
+        <button onClick={() => setActiveTab('audit')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'audit' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListFilter className="w-4 h-4" />سوابق</button>
+        <button onClick={() => setActiveTab('notes')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'notes' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListPlus className="w-4 h-4" />یادداشت‌ها</button>
+        <button onClick={() => setActiveTab('import')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'import' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Plus className="w-4 h-4" />ایمپورت</button>
+        <button onClick={() => setActiveTab('surveys')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'surveys' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Check className="w-4 h-4" />نظرسنجی</button>
+        <button onClick={() => setActiveTab('currencies')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'currencies' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Globe className="w-4 h-4" />چند ارزی</button>
+        <button onClick={() => setActiveTab('webforms')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'webforms' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Code className="w-4 h-4" />فرم‌ساز</button>
+        <button onClick={() => setActiveTab('integrations')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'integrations' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ShoppingBag className="w-4 h-4" />اتصال به فروشگاه و سپیدار</button>
+        <button onClick={() => setActiveTab('export')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'export' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Download className="w-4 h-4" />اکسپورت</button>
+        <button onClick={() => setActiveTab('reservations')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'reservations' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>رزرواسیون</button>
+        <button onClick={() => setActiveTab('payment_automation')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'payment_automation' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>تنظیمات پرداخت</button>
+        <button onClick={() => setActiveTab('invoice_print')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'invoice_print' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>تنظیمات فاکتور</button>
+        <button
+          onClick={() => setActiveTab('lead_config')}
+          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'lead_config' ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+        >
+          <ListFilter className="w-4 h-4" />
+          شیوه‌های آشنایی و گروه‌ها
+        </button>
+        <button
+          onClick={() => setActiveTab('pipelines')}
+          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'pipelines' ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+        >
+          <Columns3 className="w-4 h-4" />
+          مدیریت کاریزها
+        </button>
         <button
           onClick={() => setActiveTab('api_keys')}
           className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
@@ -469,6 +541,23 @@ export const SettingsPage: React.FC = () => {
           {clipboardError}
         </div>
       )}
+
+      {activeTab === 'pipelines' && <PipelineManagement />}
+      {activeTab === 'lead_config' && <LeadConfiguration />}
+      {activeTab === 'custom_fields' && <CustomFieldSettings />}
+      {activeTab === 'voip' && <VoipSettings />}
+      {activeTab === 'users_security' && <UserSecuritySettings />}
+      {activeTab === 'audit' && <AuditLogSettings />}
+      {activeTab === 'notes' && <NoteHashtagSettings />}
+      {activeTab === 'import' && <ImportWizard />}
+      {activeTab === 'surveys' && <SurveySettings />}
+      {activeTab === 'currencies' && <CurrencySettings />}
+      {activeTab === 'webforms' && <WebformSettings />}
+      {activeTab === 'integrations' && <div className="space-y-8"><WooCommerceSettings /><SepidarSettings /></div>}
+      {activeTab === 'export' && <ExportCenter />}
+      {activeTab === 'reservations' && <ReservationSettings />}
+      {activeTab === 'payment_automation' && <PaymentAutomationSettings />}
+      {activeTab === 'invoice_print' && <InvoicePrintSettings />}
 
       {/* TAB 1: API Keys */}
       {activeTab === 'api_keys' && (
@@ -734,7 +823,7 @@ export const SettingsPage: React.FC = () => {
             <button
               onClick={() => {
                 setEditingProduct(null);
-                setProductForm({ name: '', code: '', unitPrice: 0, unit: 'عدد', isActive: true });
+                setProductForm({ name: '', code: '', unitPrice: 0, currencyCode: 'IRR', unit: 'عدد', isActive: true });
                 setShowProductModal(true);
               }}
               className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors shadow-sm self-start sm:self-auto"
@@ -779,7 +868,7 @@ export const SettingsPage: React.FC = () => {
                         {p.code || '—'}
                       </td>
                       <td className="px-6 py-4 font-medium text-slate-800 dark:text-slate-100">
-                        {formatIranCurrency(p.unitPrice || 0)}
+                        {formatCurrencyCodeAmount(p.unitPrice || 0, p.currencyCode || 'IRR')}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-500">{p.unit || 'عدد'}</td>
                       <td className="px-6 py-4">
@@ -801,6 +890,7 @@ export const SettingsPage: React.FC = () => {
                               name: p.name,
                               code: p.code || '',
                               unitPrice: p.unitPrice || 0,
+                              currencyCode: p.currencyCode || 'IRR',
                               unit: p.unit || 'عدد',
                               isActive: p.isActive ?? true,
                             });
@@ -850,7 +940,7 @@ export const SettingsPage: React.FC = () => {
                       dir="ltr"
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                         قیمت واحد (تومان)
@@ -866,6 +956,10 @@ export const SettingsPage: React.FC = () => {
                         className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         dir="ltr"
                       />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">کد ارز</label>
+                      <input aria-label="کد ارز محصول" maxLength={3} value={productForm.currencyCode} onChange={(e) => setProductForm({ ...productForm, currencyCode: e.target.value.toUpperCase() })} className="w-full text-xs p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" dir="ltr" />
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1067,6 +1161,16 @@ export const SettingsPage: React.FC = () => {
       {/* TAB 4: SMS Templates & History */}
       {activeTab === 'sms' && (
         <div className="space-y-6">
+          <div role="tablist" aria-label="بخش‌های پیامک" className="flex flex-wrap gap-2 border-b pb-2">
+            <button type="button" role="tab" aria-selected={smsSubTab === 'lines'} onClick={() => setSmsSubTab('lines')} className={`rounded-lg px-3 py-2 text-sm ${smsSubTab === 'lines' ? 'bg-emerald-600 text-white' : 'border'}`}>شماره‌های پیامک</button>
+            <button type="button" role="tab" aria-selected={smsSubTab === 'templates'} onClick={() => setSmsSubTab('templates')} className={`rounded-lg px-3 py-2 text-sm ${smsSubTab === 'templates' ? 'bg-emerald-600 text-white' : 'border'}`}>پاسخ‌های آماده</button>
+            <button type="button" role="tab" aria-selected={smsSubTab === 'rules'} onClick={() => setSmsSubTab('rules')} className={`rounded-lg px-3 py-2 text-sm ${smsSubTab === 'rules' ? 'bg-emerald-600 text-white' : 'border'}`}>قوانین پیامک</button>
+            <button type="button" role="tab" aria-selected={smsSubTab === 'bulk'} onClick={() => setSmsSubTab('bulk')} className={`rounded-lg px-3 py-2 text-sm ${smsSubTab === 'bulk' ? 'bg-emerald-600 text-white' : 'border'}`}>قوانین ارسال گروهی</button>
+          </div>
+          {smsSubTab === 'lines' && <SmsLineSettings />}
+          {smsSubTab === 'rules' && <SmsRulesSettings />}
+          {smsSubTab === 'bulk' && <SmsBulkApprovalSettings />}
+          {smsSubTab === 'templates' && <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -1109,6 +1213,8 @@ export const SettingsPage: React.FC = () => {
               ))}
             </div>
           )}
+
+          <SmsMessageHistory />
 
           {/* SMS Template Modal */}
           {showSmsModal && (
@@ -1163,6 +1269,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
           )}
+          </div>}
         </div>
       )}
 
