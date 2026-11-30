@@ -8,10 +8,26 @@ export interface EspoListResponse<T> {
   total: number;
 }
 
+export interface BidarCareCard {
+  id: string;
+  name: string;
+  cardType: 'Activity' | 'Kanban' | 'Ticket' | string;
+  status: 'New' | 'InProgress' | 'Waiting' | 'Closed' | string;
+  priority: 'Low' | 'Normal' | 'High' | 'Urgent' | string;
+  description?: string;
+  dateEnd?: string;
+  assignedUserId?: string;
+  assignedUserName?: string;
+  contactId?: string;
+  accountId?: string;
+  opportunityId?: string;
+}
+
 export interface EspoUser {
   id: string;
   userName: string;
   name: string;
+  type?: string;
   isAdmin?: boolean;
   roles?: string[];
   avatarId?: string;
@@ -24,6 +40,7 @@ export interface PipelineStage {
   name: string;
   probability?: number;
   rottenDays?: number | null;
+  staleDays?: number | null;
   color?: string;
   pipelineId?: string;
   pipelineName?: string;
@@ -37,6 +54,7 @@ export interface Pipeline {
   id: string;
   name: string;
   isDefault?: boolean;
+  globalStaleDays?: number | null;
   stages?: PipelineStage[];
   stagesIds?: string[];
   stagesNames?: Record<string, string>;
@@ -48,6 +66,7 @@ export interface Opportunity {
   id: string;
   name: string;
   amount?: number;
+  currencyCode?: string;
   stage?: string;
   probability?: number;
   closeDate?: string;
@@ -62,13 +81,32 @@ export interface Opportunity {
   assignedUserId?: string;
   assignedUserName?: string;
   lastActivityAt?: string;
+  nextActivityAt?: string | null;
+  nextActivityType?: string;
   isRotten?: boolean;
   daysSinceLastActivity?: number;
   lossReason?: string;
   lossReasonNote?: string;
+  bidarLeadSourceId?: string;
+  bidarLeadSourceName?: string;
+  bidarLossReasonId?: string;
+  bidarLossReasonName?: string;
   description?: string;
   createdAt?: string;
   modifiedAt?: string;
+}
+
+export interface BidarLeadSource {
+  id: string;
+  name: string;
+  adCost?: number;
+  isActive?: boolean;
+}
+
+export interface BidarLossReason {
+  id: string;
+  name: string;
+  isActive?: boolean;
 }
 
 export interface Contact {
@@ -82,8 +120,13 @@ export interface Contact {
   accountId?: string;
   accountName?: string;
   nationalCode?: string;
+  birthDate?: string;
+  birthdaySmsTemplateId?: string;
+  birthdaySmsLastSentDate?: string;
+  customerGroups?: string[];
   assignedUserId?: string;
   assignedUserName?: string;
+  teamsIds?: string[];
   description?: string;
   createdAt?: string;
   modifiedAt?: string;
@@ -210,6 +253,12 @@ export interface DashboardSummary {
   wonAmount: number;
   rottenCount: number;
   overdueActivitiesCount: number;
+  completedActivitiesCount?: number;
+  activeActivityUsersCount?: number;
+  activitiesByWorkingHour?: Record<number, number>;
+  dealsTrend?: Array<{ period: string; createdCount: number; wonCount: number; lostCount: number; openCount: number; wonAmount: number; lostAmount: number; openAmount: number }>;
+  salesByProduct?: Array<{ key: string; label: string; count: number; amount: number }>;
+  conversionVelocity?: { wonAverageDays: number | null; lostAverageDays: number | null; wonCount: number; lostCount: number };
   conversionRate?: number;
   avgSalesCycleDays?: number;
   lossReasonsBreakdown?: Array<{
@@ -218,6 +267,8 @@ export interface DashboardSummary {
     count: number;
     amount: number;
   }>;
+  lossReasonAnalysis?: Record<'time' | 'reason' | 'user' | 'stage' | 'product', Array<{ key: string; label: string; count: number; amount: number }>>;
+  lossReasonAnalysisBySource?: Record<string, Record<'time' | 'reason' | 'user' | 'stage' | 'product', Array<{ key: string; label: string; count: number; amount: number }>>>;
   topSalesReps?: Array<{
     userId: string;
     userName: string;
@@ -238,7 +289,24 @@ export interface DashboardSummary {
     label: string;
     count: number;
     amount: number;
+    openCount?: number;
+    openAmount?: number;
+    lostCount?: number;
+    lostAmount?: number;
+    wonCount?: number;
+    wonAmount?: number;
     percentage?: number;
+  }>;
+  leadSourceTimeBreakdown?: Array<{
+    period: string;
+    source: string;
+    label: string;
+    openCount: number;
+    openAmount: number;
+    lostCount: number;
+    lostAmount: number;
+    wonCount: number;
+    wonAmount: number;
   }>;
   funnelStages: Array<{
     stageId: string;
@@ -282,6 +350,7 @@ export interface BidarProduct {
   sku?: string;
   code?: string;
   unitPrice?: number;
+  currencyCode?: string;
   category?: string;
   unit?: string;
   isActive?: boolean;
@@ -299,6 +368,7 @@ export interface BidarDealItem {
   unitPrice?: number;
   discountPercent?: number;
   lineTotal?: number;
+  currencyCode?: string;
   createdAt?: string;
 }
 

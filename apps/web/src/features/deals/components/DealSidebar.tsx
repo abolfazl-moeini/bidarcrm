@@ -10,7 +10,7 @@
  * - Light and dark mode adaptive surfaces
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   User,
@@ -21,11 +21,18 @@ import {
   XCircle,
   Tag,
   Clock,
+  ClipboardList,
+  Plus,
 } from 'lucide-react';
 import { Opportunity, PipelineStage } from '../../../types/espocrm';
-import { formatToman } from '../../../lib/currency';
+import { formatCurrencyCodeAmount } from '../../../lib/currency';
 import { formatJalaliDate } from '../../../lib/jalali';
 import { RottenBadge } from '../../kanban/components/RottenBadge';
+import { apiClient } from '../../../lib/api-client';
+
+type SidebarCard = { id: string; name: string; cardType: string; status: string; priority: string };
+
+const cardStatusLabels: Record<string, string> = { New: 'جدید', InProgress: 'در حال انجام', Waiting: 'در انتظار', Closed: 'بسته شده' };
 
 export interface DealSidebarProps {
   deal: Opportunity & { contactPhone?: string; contactEmail?: string };
@@ -46,6 +53,51 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
 }) => {
   const isWon = deal.stage === 'Closed Won' || deal.stage === 'برنده';
   const isLost = deal.stage === 'Closed Lost' || deal.stage === 'باخته';
+  // §22: care cards linked to this opportunity.
+  const [sidebarCards, setSidebarCards] = useState<SidebarCard[]>([]);
+  const [showCardForm, setShowCardForm] = useState(false);
+  const [newCardName, setNewCardName] = useState('');
+  const [newCardType, setNewCardType] = useState('Activity');
+  const [newCardPriority, setNewCardPriority] = useState('Normal');
+  const [cardError, setCardError] = useState('');
+  const [cardSaving, setCardSaving] = useState(false);
+  const loadSidebarCards = async () => {
+    try {
+      const response = await apiClient.get<{ list: SidebarCard[] }>(
+        `/BidarCareCard?maxSize=100&where[0][type]=equals&where[0][attribute]=opportunityId&where[0][value]=${encodeURIComponent(deal.id)}`,
+      );
+      setSidebarCards(response.list || []);
+    } catch {
+      setSidebarCards([]);
+    }
+  };
+  useEffect(() => {
+    setShowCardForm(false);
+    setNewCardName('');
+    setCardError('');
+    void loadSidebarCards();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deal.id]);
+  const createSidebarCard = async () => {
+    if (!newCardName.trim()) { setCardError('عنوان کارت الزامی است.'); return; }
+    setCardSaving(true);
+    setCardError('');
+    try {
+      await apiClient.post('/BidarCareCard', {
+        name: newCardName.trim(), cardType: newCardType, priority: newCardPriority,
+        status: 'New', opportunityId: deal.id,
+        contactId: (deal as { contactId?: string }).contactId || undefined,
+        accountId: (deal as { accountId?: string }).accountId || undefined,
+      });
+      setNewCardName('');
+      setShowCardForm(false);
+      await loadSidebarCards();
+    } catch (cause) {
+      setCardError(cause instanceof Error ? cause.message : 'ساخت کارت ناموفق بود.');
+    } finally {
+      setCardSaving(false);
+    }
+  };
 
   return (
     <div
@@ -69,7 +121,7 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
         <div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">مبلغ معامله</span>
           <span className="text-lg font-bold text-emerald-700 dark:text-emerald-400 font-mono tracking-tight text-left block" dir="ltr">
-            {formatToman(deal.amount || 0)}
+            {formatCurrencyCodeAmount(deal.amount || 0, deal.currencyCode || 'IRR')}
           </span>
         </div>
 
@@ -205,6 +257,48 @@ export const DealSidebar: React.FC<DealSidebarProps> = ({
           <XCircle className="w-4 h-4" />
           <span>{isLost ? 'معامله مختومه و باخته است' : 'ثبت به عنوان معامله ناموفق (باخته)'}</span>
         </button>
+      </div>
+
+      {/* 5. Current care cards (§22) */}
+      <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5" />
+            <span>کارت‌های جاری</span>
+            {sidebarCards.length > 0 && <span className="rounded-full bg-emerald-100 px-1.5 text-[10px] text-emerald-700">{sidebarCards.length}</span>}
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowCardForm((value) => !value)}
+            className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 rounded-lg dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>افزودن کارت</span>
+          </button>
+        </div>
+        {showCardForm && (
+          <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+            <label className="block space-y-1 text-[11px]">عنوان کارت جدید<input aria-label="عنوان کارت جدید" value={newCardName} onChange={(event) => setNewCardName(event.target.value)} className="w-full rounded-lg border p-1.5 text-xs" /></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block space-y-1 text-[11px]">نوع کارت<select aria-label="نوع کارت جدید" value={newCardType} onChange={(event) => setNewCardType(event.target.value)} className="w-full rounded-lg border p-1.5 text-xs"><option value="Activity">فعالیت‌محور</option><option value="Kanban">کانبان</option><option value="Ticket">تیکت</option></select></label>
+              <label className="block space-y-1 text-[11px]">اولویت<select aria-label="اولویت کارت جدید" value={newCardPriority} onChange={(event) => setNewCardPriority(event.target.value)} className="w-full rounded-lg border p-1.5 text-xs"><option value="Low">کم</option><option value="Normal">معمولی</option><option value="High">زیاد</option><option value="Urgent">فوری</option></select></label>
+            </div>
+            <button type="button" disabled={cardSaving} onClick={() => void createSidebarCard()} className="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">ذخیره کارت جدید</button>
+            {cardError && <p role="alert" className="text-[11px] text-rose-600">{cardError}</p>}
+          </div>
+        )}
+        {sidebarCards.length ? (
+          <ul className="space-y-1.5">
+            {sidebarCards.map((card) => (
+              <li key={card.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 text-xs">
+                <span className="truncate font-medium">{card.name}</span>
+                <span className="shrink-0 rounded bg-slate-200/80 dark:bg-slate-700 px-1.5 py-0.5 text-[10px]">{cardStatusLabels[card.status] || card.status}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[11px] text-slate-400">هنوز کارتی برای این معامله ثبت نشده است.</p>
+        )}
       </div>
     </div>
   );

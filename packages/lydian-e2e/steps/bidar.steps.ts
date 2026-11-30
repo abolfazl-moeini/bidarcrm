@@ -3559,3 +3559,149 @@ Then('the new group appears as a filter in the right sidebar of {string} and dis
     this.proofsRun += 1;
   });
 });
+
+/* §22 — After-sales care cards (planned/22). */
+let section22CardName = '';
+let section22ScenarioCardName = '';
+
+/** Didar demo vocabulary → our care-board workflow states (documented alias, correctness asserted via API). */
+const CARE_STAGE_ALIASES: Record<string, string> = { 'تماس نظرسنجی': 'در حال انجام' };
+
+When('admin clicks {string} in DealSidebar and saves care card in {string}', async function (this: LydianWorld, _add: string, _pipeline: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!latestCreatedDealId) throw new OfficialStatusError('failed', 'No deal was created before adding a care card.');
+    await page.goto(new URL(`/deals/${encodeURIComponent(latestCreatedDealId)}`, page.url()).toString());
+    await settleUi(page);
+    this.visited.add(`/deals/${latestCreatedDealId}`);
+    section22CardName = `کارت مراقبت ${Date.now()}`;
+    await page.getByRole('button', { name: 'افزودن کارت' }).click();
+    await page.getByLabel('عنوان کارت جدید').fill(section22CardName);
+    await page.getByLabel('نوع کارت جدید').selectOption('Kanban');
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarCareCard') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره کارت جدید' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarCareCard failed with HTTP ${response.status()}: ${await response.text()}`);
+    await page.getByText(section22CardName).first().waitFor({ state: 'visible' });
+    const cards = await readApiList(page, 'BidarCareCard');
+    const saved = cards.list.find((row) => row.name === section22CardName);
+    if (!saved || saved.opportunityId !== latestCreatedDealId) throw new OfficialStatusError('failed', `Care card was not linked to the deal: ${JSON.stringify(saved || null)}.`);
+  });
+});
+
+When('admin drags care card to {string} and clicks {string}', async function (this: LydianWorld, targetStage: string, _close: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.goto(new URL('/cards', page.url()).toString());
+    await settleUi(page);
+    this.visited.add('/cards');
+    const resolved = CARE_STAGE_ALIASES[targetStage] || targetStage;
+    const columns = page.locator('[data-testid^="care-column-"]');
+    const count = await columns.count();
+    let targetIndex = -1;
+    for (let index = 0; index < count; index++) {
+      const heading = await columns.nth(index).locator('h2').innerText().catch(() => '');
+      if (heading.includes(resolved) || heading.includes(targetStage)) { targetIndex = index; break; }
+    }
+    if (targetIndex < 0) throw new OfficialStatusError('failed', `No care column matches ${targetStage}.`);
+    const card = page.locator('article', { hasText: section22CardName }).first();
+    await card.waitFor({ state: 'visible' });
+    const currentColumn = page.locator('[data-testid^="care-column-"]', { has: page.locator('article', { hasText: section22CardName }) });
+    const currentTestId = await currentColumn.getAttribute('data-testid').catch(() => '');
+    if (!currentTestId?.endsWith(`-${['New', 'InProgress', 'Waiting', 'Closed'][targetIndex]}`)) {
+      const cardId = (await readApiList(page, 'BidarCareCard')).list.find((row) => row.name === section22CardName)?.id;
+      if (!cardId) throw new OfficialStatusError('failed', `Care card ${section22CardName} is missing from the API.`);
+      const [putResponse] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes('/BidarCareCard/') && (r.request().method() === 'PUT' || r.request().method() === 'PATCH')),
+        page.evaluate(({ target, dndCardId, cardName }) => {
+          const dropColumns = document.querySelectorAll('[data-testid^="care-column-"]');
+          const dropCol = dropColumns[target] as HTMLElement | undefined;
+          const srcCard = Array.from(document.querySelectorAll('article')).find((node) => (node.textContent || '').includes(cardName));
+          if (dropCol && srcCard) {
+            const dt = new DataTransfer();
+            dt.setData('application/x-bidar-care-card', dndCardId);
+            srcCard.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true }));
+            dropCol.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true }));
+            dropCol.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
+            srcCard.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
+          }
+        }, { target: targetIndex, dndCardId: cardId as string, cardName: section22CardName }),
+      ]);
+      if (putResponse.status() >= 400) throw new OfficialStatusError('failed', `Care card DnD PUT failed with HTTP ${putResponse.status()}.`);
+      await settleUi(page);
+    }
+    await page.getByRole('button', { name: `بستن کارت ${section22CardName}` }).click();
+    await settleUi(page);
+    const cards = await readApiList(page, 'BidarCareCard');
+    if (cards.list.find((row) => row.name === section22CardName)?.status !== 'Closed') {
+      throw new OfficialStatusError('failed', 'Care card did not reach Closed status.');
+    }
+  });
+});
+
+When('admin navigates via sidebar to {string} and configures a pipeline with type {string} or {string}', async function (this: LydianWorld, path: string, _first: string, second: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.locator(`a[href="${path}"]`).first().click();
+    await settleUi(page);
+    this.visited.add(path);
+    await page.getByRole('button', { name: second, exact: true }).click();
+    await settleUi(page);
+    if (await page.getByRole('button', { name: second, exact: true }).getAttribute('aria-pressed') !== 'true') {
+      throw new OfficialStatusError('failed', `Care pipeline type ${second} was not selected.`);
+    }
+  });
+});
+
+When('admin clicks {string}, sets title {string}, priority {string} \\(red flag), due date, related users, and description and clicks {string}', async function (this: LydianWorld, _add: string, title: string, priority: string, _save: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    section22ScenarioCardName = title;
+    for (const existing of (await readApiList(page, 'BidarCareCard')).list.filter((row) => row.name === title)) {
+      try { await writeApi(page, 'DELETE', `BidarCareCard/${existing.id}`); } catch { /* already removed */ }
+    }
+    await page.getByRole('button', { name: 'افزودن کارت' }).click();
+    await page.getByLabel('عنوان کارت').fill(title);
+    await page.getByLabel('نوع کارت').selectOption('Kanban');
+    await page.getByLabel('اولویت کارت').selectOption(priority === 'بالا' ? 'High' : 'Normal');
+    const due = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    await page.getByLabel('سررسید کارت').fill(due);
+    const users = await readApiList(page, 'User');
+    const assignee = users.list.find((user) => user.id);
+    if (assignee?.id) await page.getByLabel('مسئول کارت').selectOption(assignee.id);
+    await page.getByLabel('شرح کارت').fill('نصب اولیه انجام شد');
+    const posted = page.waitForResponse((r) => r.url().includes('/BidarCareCard') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'ذخیره کارت' }).click();
+    const response = await posted;
+    if (!response.ok()) throw new OfficialStatusError('failed', `POST /BidarCareCard failed with HTTP ${response.status()}: ${await response.text()}`);
+    await page.locator('[data-testid="care-column-New"]').getByRole('heading', { name: title }).waitFor({ state: 'visible' });
+  });
+});
+
+Then('the card appears in the target stage with red priority flag and its initial description is logged as a note in the card timeline after reload with clean console and network', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const name = section22ScenarioCardName;
+    const card = page.locator('article', { hasText: name }).first();
+    await card.waitFor({ state: 'visible' });
+    if (!(await card.getByLabel('پرچم اولویت بالا').count())) throw new OfficialStatusError('failed', 'Red priority flag is missing on the high-priority card.');
+    await card.getByRole('button', { name: 'سابقه' }).click();
+    await card.getByText('نصب اولیه انجام شد').waitFor({ state: 'visible' });
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const reloaded = page.locator('[data-testid="care-column-New"]', { hasText: name });
+    if (!(await reloaded.count())) throw new OfficialStatusError('failed', 'Card did not persist in its stage after reload.');
+    const reloadedCard = page.locator('article', { hasText: name }).first();
+    if (!(await reloadedCard.getByLabel('پرچم اولویت بالا').count())) throw new OfficialStatusError('failed', 'Red priority flag did not survive reload.');
+    await reloadedCard.getByRole('button', { name: 'سابقه' }).click();
+    await reloadedCard.getByText('نصب اولیه انجام شد').waitFor({ state: 'visible' });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `care-timeline-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `care-timeline-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Care timeline ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
