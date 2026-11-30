@@ -107,11 +107,19 @@ class IranMetadataTest extends TestCase
         $this->assertArrayHasKey('birthDate', $meta['fields']);
         $this->assertSame('date', $meta['fields']['birthDate']['type']);
 
+        $this->assertArrayHasKey('maritalStatus', $meta['fields']);
+        $this->assertSame('enum', $meta['fields']['maritalStatus']['type']);
+        $this->assertContains('Married', $meta['fields']['maritalStatus']['options']);
+        $this->assertArrayHasKey('education', $meta['fields']);
+        $this->assertSame('enum', $meta['fields']['education']['type']);
+
         $i18nPath = $this->resourcesDir . '/i18n/fa_IR/Contact.json';
         $this->assertFileExists($i18nPath);
         $i18n = json_decode((string) file_get_contents($i18nPath), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('کد ملی', $i18n['fields']['nationalCode']);
         $this->assertSame('تاریخ تولد', $i18n['fields']['birthDate']);
+        $this->assertSame('وضعیت تاهل', $i18n['fields']['maritalStatus']);
+        $this->assertSame('تحصیلات', $i18n['fields']['education']);
     }
 
     public function testIntegrationCredentialsUsePasswordFieldsAndTranslationsExist(): void
@@ -134,6 +142,19 @@ class IranMetadataTest extends TestCase
         $this->assertArrayHasKey('BidarVoip', $translations);
     }
 
+    public function testVoipSettingsEndpointsAreAuthenticatedAndSecretStaysWriteOnly(): void
+    {
+        $routes = json_decode((string) file_get_contents($this->resourcesDir . '/routes.json'), true, 512, JSON_THROW_ON_ERROR);
+        $settings = array_values(array_filter($routes, static fn (array $route): bool => ($route['route'] ?? '') === '/BidarVoip/settings'));
+        $this->assertSame(['get', 'post'], array_column($settings, 'method'));
+        foreach ($settings as $route) $this->assertEmpty($route['noAuth'] ?? false);
+        $testRoute = array_values(array_filter($routes, static fn (array $route): bool => ($route['route'] ?? '') === '/BidarVoip/settings/test' && ($route['method'] ?? '') === 'post'));
+        $this->assertCount(1, $testRoute);
+        $this->assertEmpty($testRoute[0]['noAuth'] ?? false);
+        $voip = json_decode((string) file_get_contents($this->resourcesDir . '/metadata/integrations/BidarVoip.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('password', $voip['fields']['webhookSecret']['type']);
+    }
+
     public function testSmsMessageLookupFieldsAreIndexedAndRelationsRemainDefined(): void
     {
         $meta = json_decode((string) file_get_contents($this->resourcesDir . '/metadata/entityDefs/BidarSmsMessage.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -142,5 +163,27 @@ class IranMetadataTest extends TestCase
         $this->assertTrue($fields['status']['index'] ?? false);
         $this->assertArrayHasKey('contactId', $fields);
         $this->assertArrayHasKey('opportunityId', $fields);
+    }
+
+    public function testSmsLineCredentialsAreWriteOnlyAndSettingsEndpointsRequireAuthentication(): void
+    {
+        $meta = json_decode((string) file_get_contents($this->resourcesDir . '/metadata/entityDefs/BidarSmsLine.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('password', $meta['fields']['apiKey']['type']);
+        $this->assertSame('bool', $meta['fields']['isDefault']['type']);
+        $routes = json_decode((string) file_get_contents($this->resourcesDir . '/routes.json'), true, 512, JSON_THROW_ON_ERROR);
+        $lineRoutes = array_values(array_filter($routes, static fn (array $route): bool => in_array(($route['route'] ?? ''), ['/BidarSmsLines', '/BidarSmsLines/test'], true)));
+        $this->assertSame(['/BidarSmsLines:get', '/BidarSmsLines:post', '/BidarSmsLines/test:post'], array_map(static fn (array $route): string => $route['route'] . ':' . $route['method'], $lineRoutes));
+        foreach ($lineRoutes as $route) $this->assertEmpty($route['noAuth'] ?? false);
+    }
+
+    public function testSmsScheduledJobsAndContactBirthdayTemplateMetadataAreRegistered(): void
+    {
+        $jobs = json_decode((string) file_get_contents($this->resourcesDir . '/metadata/app/scheduledJobs.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('Espo\\Modules\\BidarIran\\Jobs\\ProcessScheduledSms', $jobs['ProcessScheduledSms']['jobClassName']);
+        $this->assertSame('Espo\\Modules\\BidarIran\\Jobs\\ProcessBirthdaySms', $jobs['ProcessBirthdaySms']['jobClassName']);
+        $contact = json_decode((string) file_get_contents($this->resourcesDir . '/metadata/entityDefs/Contact.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('date', $contact['fields']['birthDate']['type']);
+        $this->assertSame('date', $contact['fields']['birthdaySmsLastSentDate']['type']);
+        $this->assertSame('BidarSmsTemplate', $contact['links']['birthdaySmsTemplate']['entity']);
     }
 }

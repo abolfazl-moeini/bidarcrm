@@ -52,9 +52,23 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
   const [type, setType] = useState<'Task' | 'Call' | 'Meeting'>('Task');
   const [priority, setPriority] = useState<TaskPriority>('Normal');
   const [dateDue, setDateDue] = useState(initialData?.dateDue || '');
+  const [timeSlot, setTimeSlot] = useState('10:00');
+  const [durationMin, setDurationMin] = useState(30);
+  const [showDescription, setShowDescription] = useState(false);
+  const [dailyTasks, setDailyTasks] = useState<Array<{ id: string; name: string; dateStart?: string; dateEnd?: string }>>([]);
+  const [repeatIntervalDays, setRepeatIntervalDays] = useState('0');
+  const [repeatCount, setRepeatCount] = useState(2);
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const timeSlots = React.useMemo(() => {
+    const slots: string[] = [];
+    for (let h = 0; h < 24; h += 1) {
+      for (const m of [0, 15, 30, 45]) slots.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+    }
+    return slots;
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -67,17 +81,33 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           (initialData as any)?.dateStart ||
           ''
       );
+      setRepeatIntervalDays('0'); setRepeatCount(2);
       setDescription(initialData?.description || '');
+      setTimeSlot('10:00'); setDurationMin(30); setShowDescription(false); setDailyTasks([]);
       setError(null);
     } else {
       setName('');
       setType('Task');
       setPriority('Normal');
       setDateDue('');
+      setRepeatIntervalDays('0'); setRepeatCount(2);
       setDescription('');
+      setTimeSlot('10:00'); setDurationMin(30); setShowDescription(false); setDailyTasks([]);
       setError(null);
     }
   }, [isOpen, initialData]);
+
+  useEffect(() => {
+    if (!isOpen || !dateDue) { setDailyTasks([]); return; }
+    let alive = true;
+    apiClient.get<{ list: Array<{ id: string; name: string; dateStart?: string; dateEnd?: string }> }>('/Task?maxSize=100&orderBy=dateEnd&order=asc')
+      .then((result) => {
+        if (!alive) return;
+        setDailyTasks((result.list || []).filter((t) => (t.dateStart || t.dateEnd || '').startsWith(dateDue)));
+      })
+      .catch(() => { if (alive) setDailyTasks([]); });
+    return () => { alive = false; };
+  }, [isOpen, dateDue]);
 
   if (!isOpen) return null;
 
@@ -96,15 +126,24 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
       authStore.getState().user?.id ||
       '2b45fd50209e2a898';
 
+    const [slotH, slotM] = timeSlot.split(':').map(Number);
+    const startFor = (fallbackH: number, fallbackM: number) => {
+      const h = Number.isFinite(slotH) ? slotH : fallbackH;
+      const m = Number.isFinite(slotM) ? slotM : fallbackM;
+      return dateDue ? formatEspoDateTime(dateDue, h, m) : formatEspoDateTime(new Date());
+    };
+    const endFor = (startStr: string, minutes: number) => {
+      const start = new Date(startStr.replace(' ', 'T') + 'Z');
+      start.setUTCMinutes(start.getUTCMinutes() + minutes);
+      return formatEspoDateTime(start);
+    };
+
+    let recurrenceCreated = 0;
     try {
       let created: Task;
       if (type === 'Call') {
-        const startStr = dateDue
-          ? formatEspoDateTime(dateDue, 10, 0)
-          : formatEspoDateTime(new Date());
-        const endStr = dateDue
-          ? formatEspoDateTime(dateDue, 10, 15)
-          : formatEspoDateTime(new Date(Date.now() + 15 * 60 * 1000));
+        const startStr = startFor(10, 0);
+        const endStr = dateDue ? endFor(startStr, durationMin) : formatEspoDateTime(new Date(Date.now() + 15 * 60 * 1000));
 
         const res = await apiClient.post<any>('/Call', {
           name: name.trim(),
@@ -128,12 +167,8 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           priority: 'Normal',
         };
       } else if (type === 'Meeting') {
-        const startStr = dateDue
-          ? formatEspoDateTime(dateDue, 10, 0)
-          : formatEspoDateTime(new Date());
-        const endStr = dateDue
-          ? formatEspoDateTime(dateDue, 11, 0)
-          : formatEspoDateTime(new Date(Date.now() + 60 * 60 * 1000));
+        const startStr = startFor(10, 0);
+        const endStr = dateDue ? endFor(startStr, durationMin) : formatEspoDateTime(new Date(Date.now() + 60 * 60 * 1000));
 
         const res = await apiClient.post<any>('/Meeting', {
           name: name.trim(),
@@ -159,20 +194,22 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
         const dueStr = dateDue
           ? formatEspoDateTime(dateDue, 12, 0)
           : formatEspoDateTime(new Date(Date.now() + 24 * 60 * 60 * 1000));
-
-        const res = await apiClient.post<Task>('/Task', {
-          name: name.trim(),
-          type: 'Task',
-          priority,
-          status: 'Not Started',
-          dateEnd: dueStr,
-          assignedUserId,
-          description: description.trim() || undefined,
-          parentId: initialData?.parentId,
-          parentType: initialData?.parentType,
-          accountName: initialData?.accountName,
-          contactName: initialData?.contactName,
-        });
+        const count = Number(repeatIntervalDays) > 0 ? repeatCount : 1;
+        let res: Task | null = null;
+        for (let index = 0; index < count; index += 1) {
+          const due = new Date(dueStr.replace(' ', 'T') + 'Z');
+          due.setUTCDate(due.getUTCDate() + index * Number(repeatIntervalDays));
+          const occurrenceDue = formatEspoDateTime(due);
+          const createdTask = await apiClient.post<Task>('/Task', {
+            name: name.trim(), type: 'Task', priority, status: 'Not Started', dateEnd: occurrenceDue,
+            assignedUserId, description: description.trim() || undefined,
+            parentId: initialData?.parentId, parentType: initialData?.parentType,
+            accountName: initialData?.accountName, contactName: initialData?.contactName,
+          });
+          recurrenceCreated += 1;
+          if (!res) res = createdTask;
+        }
+        if (!res) throw new Error('فعالیتی ثبت نشد.');
         created = {
           ...res,
           type: 'Task',
@@ -185,7 +222,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
       onSuccess?.(created);
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'خطا در ثبت فعالیت جدید');
+      setError(recurrenceCreated > 0 ? `${recurrenceCreated} فعالیت ثبت شد؛ ادامهٔ تکرار ناموفق بود.` : err instanceof Error ? err.message : 'خطا در ثبت فعالیت جدید');
     } finally {
       setIsSubmitting(false);
     }
@@ -327,16 +364,59 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
             </div>
           </div>
 
-          {/* Description */}
+          {type === 'Task' && <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><label className="space-y-1 text-[11px]">تکرار<select aria-label="تکرار فعالیت" value={repeatIntervalDays} onChange={(e) => setRepeatIntervalDays(e.target.value)} className="w-full rounded border p-2"><option value="0">بدون تکرار</option><option value="1">روزانه</option><option value="7">هفتگی</option><option value="14">هر دو هفته</option><option value="30">ماهانه (۳۰ روز)</option></select></label>{repeatIntervalDays !== '0' && <label className="space-y-1 text-[11px]">تعداد تکرار<input aria-label="تعداد تکرار" type="number" min="2" max="12" value={repeatCount} onChange={(e) => setRepeatCount(Math.max(2, Math.min(12, Number(e.target.value))))} className="w-full rounded border p-2" /></label>}</div>}
+
+          {/* Conflict-free scheduling: time slot + duration + daily program */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1" htmlFor="activity-time-slot">ساعت</label>
+              <select
+                id="activity-time-slot"
+                aria-label="ساعت"
+                value={timeSlot}
+                onChange={(e) => setTimeSlot(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs outline-none transition"
+              >
+                {timeSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1" htmlFor="activity-duration">مدت انجام فعالیت (دقیقه)</label>
+              <input
+                id="activity-duration"
+                aria-label="مدت انجام فعالیت (دقیقه)"
+                type="number"
+                min={15}
+                step={15}
+                value={durationMin}
+                onChange={(e) => setDurationMin(Math.max(15, Number(e.target.value) || 15))}
+                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs outline-none transition"
+              />
+            </div>
+          </div>
+          <div aria-label="برنامه روزانه" className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+            <p className="mb-2 text-[11px] font-semibold">برنامه روزانه{dateDue ? ` ـ ${dateDue}` : ''}</p>
+            {dailyTasks.length ? (
+              <ul className="max-h-28 space-y-1 overflow-y-auto text-[11px]">
+                {dailyTasks.map((t) => <li key={t.id} className="flex justify-between gap-2"><span>{t.name}</span><span className="text-slate-500">{(t.dateStart || '').slice(11, 16)}–{(t.dateEnd || '').slice(11, 16)}</span></li>)}
+              </ul>
+            ) : (
+              <p className="text-[11px] text-slate-500">در این روز فعالیتی ثبت نشده است؛ بازه انتخابی آزاد است.</p>
+            )}
+          </div>
+
+          {/* Description (collapsible) */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">توضیحات</label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="نکات تکمیلی برای انجام کار..."
-              className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition resize-none"
-            />
+            <button type="button" onClick={() => setShowDescription((v) => !v)} aria-expanded={showDescription} className="text-[11px] font-semibold text-emerald-700">آیا فعالیت نیاز به توضیح دارد؟</button>
+            {showDescription && (
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="نکات تکمیلی برای انجام کار..."
+                className="mt-2 w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 outline-none transition resize-none"
+              />
+            )}
           </div>
 
           {/* Action Buttons */}

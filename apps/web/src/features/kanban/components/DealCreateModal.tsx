@@ -262,12 +262,17 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
     return DEFAULT_PIPELINE_STAGES;
   }, [propStages, activePipeline, stagesQuery.data]);
 
-  // Set default stage when stages load or change
+  // Set default stage when live stages load or change (never adopt placeholder IDs).
+  const stagesLoaded = Boolean(
+    (propStages && propStages.length > 0) ||
+    (activePipeline?.stages && activePipeline.stages.length > 0) ||
+    (stagesQuery.data?.list && stagesQuery.data.list.length > 0),
+  );
   useEffect(() => {
-    if (stages.length > 0 && !stageId) {
+    if (stagesLoaded && stages.length > 0 && !stageId) {
       setStageId(stages[0]!.id);
     }
-  }, [stages, stageId]);
+  }, [stages, stageId, stagesLoaded]);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -516,7 +521,7 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
     const selectedStage =
       stages.find((s) => s.id === stageId) ||
       (stageId ? { id: stageId, mappedStatus: 'Prospecting', name: 'مرحله', order: 1 } : stages[0]);
-    const finalStageId = stageId || selectedStage?.id;
+    const finalStageId = stagesLoaded ? (stageId || selectedStage?.id) : undefined;
     const finalPipelineId = activePipeline?.id || defaultPipelineId || undefined;
     const finalStageMapped = asWon ? 'Closed Won' : (selectedStage?.mappedStatus || 'Prospecting');
 

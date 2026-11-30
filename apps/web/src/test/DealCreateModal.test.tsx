@@ -125,4 +125,15 @@ describe('DealCreateModal Component', () => {
     fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/Opportunity', expect.objectContaining({ name: 'قرارداد دلاری', currencyCode: 'USD' })));
   });
+
+  it('never sends placeholder stage IDs when live stages have not loaded (§26)', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ list: [] }));
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 'deal-nostage', name: 'معامله بدون مرحله زنده' });
+    renderWithClient(<DealCreateModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('deal-name-input'), { target: { value: 'معامله بدون مرحله زنده' } });
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/Opportunity', expect.anything()));
+    const payload = post.mock.calls[0]![1] as Record<string, unknown>;
+    expect(payload.pipelineStageId).toBeUndefined();
+  });
 });

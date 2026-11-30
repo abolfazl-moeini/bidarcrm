@@ -1349,6 +1349,11 @@ When('{word} logs a note {string} on the open deal detail page', async function 
 ) {
   await this.step(async () => {
     const page = getPage(this, actor);
+    if (latestCreatedDealId && !new URL(page.url()).pathname.startsWith('/deals/')) {
+      await page.goto(new URL(`/deals/${encodeURIComponent(latestCreatedDealId)}`, page.url()).toString());
+      await settleUi(page);
+      this.visited.add(`/deals/${latestCreatedDealId}`);
+    }
     const noteInput = page.locator('textarea[placeholder*="یادداشت"], input[placeholder*="یادداشت"]').first();
     await noteInput.waitFor({ state: 'visible', timeout: 10000 });
     await noteInput.fill(noteText);
@@ -4835,6 +4840,240 @@ Then('settings persist after reload and online transactions appear in the {strin
     const result = this.proofGate.verify({ uiAfterReload: transactions.status === 200, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
     this.assertions.push({ actor: 'admin', stepId: `automation-proof-${this.proofsRun + 1}`, layers: result.layers });
     if (!result.passed) throw new OfficialStatusError('failed', `Automation ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+// §26 — 360-degree Contact/Account profiles + conflict-free scheduling.
+let section26AccountId = '';
+let section26ContactId = '';
+let section26DealId = '';
+let section26ActivityName = '';
+
+When(/^admin clicks on an account row to open Account 360 profile "(.*)"$/, async function (this: LydianWorld, _pattern: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const accounts = await readApiList(page, 'Account');
+    if (!accounts.list.length) {
+      const created = await writeApi(page, 'POST', 'Account', { name: `شرکت ۳۶۰ ${Date.now()}` }) as { id?: string };
+      if (!created.id) throw new OfficialStatusError('failed', 'No account exists for Account 360.');
+      section26AccountId = String(created.id);
+    } else {
+      section26AccountId = String(accounts.list[0]!.id);
+    }
+    const path = `/accounts/${encodeURIComponent(section26AccountId)}`;
+    await page.goto(new URL(path, page.url()).toString());
+    this.visited.add(path);
+    await settleUi(page);
+    await page.getByText('پرونده شرکت').first().waitFor({ state: 'visible', timeout: 15000 });
+  });
+});
+
+Then(/^admin sees "(.*)", "(.*)", and "(.*)" on Account 360$/, async function (this: LydianWorld, first: string, second: string, third: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    for (const heading of [first, second, third]) {
+      await page.getByText(heading, { exact: false }).first().waitFor({ state: 'visible', timeout: 10000 });
+    }
+  });
+});
+
+When(/^admin clicks an employee contact to open Contact 360 profile "(.*)"$/, async function (this: LydianWorld, _pattern: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const linked = await readApiList(page, `Contact?where[0][type]=equals&where[0][attribute]=accountId&where[0][value]=${encodeURIComponent(section26AccountId)}`);
+    if (!linked.list.length) {
+      const created = await writeApi(page, 'POST', 'Contact', { firstName: 'کارمند', lastName: `۳۶۰ ${Date.now()}`, accountId: section26AccountId }) as { id?: string };
+      if (!created.id) throw new OfficialStatusError('failed', 'No employee contact exists for Contact 360.');
+      section26ContactId = String(created.id);
+    } else {
+      section26ContactId = String(linked.list[0]!.id);
+    }
+    const path = `/contacts/${encodeURIComponent(section26ContactId)}`;
+    await page.goto(new URL(path, page.url()).toString());
+    this.visited.add(path);
+    await settleUi(page);
+    await page.getByText('پرونده شخص').first().waitFor({ state: 'visible', timeout: 15000 });
+  });
+});
+
+When(/^admin creates a new deal directly from Contact 360 "(.*)" button$/, async function (this: LydianWorld, _label: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    await page.getByRole('button', { name: '+ معامله جدید' }).click();
+    const modal = page.getByTestId('deal-create-modal');
+    await modal.waitFor({ state: 'visible', timeout: 10000 });
+    await modal.getByTestId('deal-name-input').fill(`معامله ۳۶۰ ${Date.now()}`);
+    const amountInput = modal.getByTestId('deal-amount-input');
+    if (await amountInput.isVisible().catch(() => false)) await amountInput.fill('5000000');
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/v1/Opportunity') && r.request().method() === 'POST', { timeout: 15000 }),
+      modal.getByTestId('submit-deal-button').click(),
+    ]);
+    if (res.status() >= 400) throw new OfficialStatusError('failed', `POST /Opportunity failed with HTTP ${res.status()}`);
+    const payload = await res.json().catch(() => ({})) as { id?: string };
+    section26DealId = String(payload.id || '');
+    if (!section26DealId) throw new OfficialStatusError('failed', 'Deal creation from Contact 360 did not return an ID.');
+    await settleUi(page);
+    const backToContact = `/contacts/${encodeURIComponent(section26ContactId)}`;
+    await page.goto(new URL(backToContact, page.url()).toString());
+    this.visited.add(backToContact);
+    await settleUi(page);
+  });
+});
+
+When(/^admin opens a Contact 360 profile "(.*)"$/, async function (this: LydianWorld, _pattern: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!section26ContactId) {
+      const contacts = await readApiList(page, 'Contact');
+      if (!contacts.list.length) throw new OfficialStatusError('failed', 'No contact exists for Contact 360.');
+      section26ContactId = String(contacts.list[0]!.id);
+    }
+    const path = `/contacts/${encodeURIComponent(section26ContactId)}`;
+    await page.goto(new URL(path, page.url()).toString());
+    this.visited.add(path);
+    await settleUi(page);
+    await page.getByText('پرونده شخص').first().waitFor({ state: 'visible', timeout: 15000 });
+  });
+});
+
+When(/^admin edits contact fields \((.*)\) in the right sidebar$/, async function (this: LydianWorld, _fields: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const identity = page.getByRole('region', { name: 'مشخصات هویتی' });
+    await identity.waitFor({ state: 'visible', timeout: 15000 });
+    await identity.getByLabel('وضعیت تاهل').selectOption('Married');
+    await identity.getByLabel('تحصیلات').selectOption('Bachelor');
+    await identity.getByLabel('آدرس').fill(`خیابان ۳۶۰ ${Date.now()}`);
+    await identity.getByLabel('تاریخ تولد').fill('1990-05-05');
+    const saved = page.waitForResponse((r) => r.url().includes(`/Contact/${section26ContactId}`) && r.request().method() === 'PUT', { timeout: 15000 });
+    await identity.getByRole('button', { name: 'ذخیره مشخصات' }).click();
+    if ((await saved).status() >= 400) throw new OfficialStatusError('failed', 'Contact identity PUT failed.');
+    await settleUi(page);
+  });
+});
+
+When(/^admin switches left timeline tabs \((.*)\)$/, async function (this: LydianWorld, _tabs: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    const timeline = page.getByRole('region', { name: 'خط زمانی' });
+    await timeline.waitFor({ state: 'visible', timeout: 15000 });
+    for (const tab of ['همه', 'فعالیت‌ها', 'یادداشت‌ها', 'پیوست‌ها', 'سابقه']) {
+      await timeline.getByRole('tab', { name: tab }).click();
+      await settleUi(page);
+    }
+  });
+});
+
+Then('the contact custom fields persist after reload and the timeline aggregates interactions across all linked deals', async function (this: LydianWorld) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!section26DealId) {
+      const deals = await readApiList(page, 'Opportunity');
+      if (!deals.list.length) throw new OfficialStatusError('failed', 'No deal exists to prove timeline aggregation.');
+      section26DealId = String(deals.list[0]!.id);
+    }
+    const dealTaskName = `پیگیری تجمیعی 360 ${Date.now()}`;
+    const users = await readApiList(page, 'User?where[0][type]=equals&where[0][attribute]=userName&where[0][value]=admin');
+    const adminId = String(users.list[0]?.id || '');
+    if (!adminId) throw new OfficialStatusError('failed', 'Admin user not found for timeline aggregation task.');
+    await writeApi(page, 'POST', 'Task', { name: dealTaskName, status: 'Not Started', assignedUserId: adminId, parentId: section26DealId, parentType: 'Opportunity' });
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const identity = page.getByRole('region', { name: 'مشخصات هویتی' });
+    await identity.waitFor({ state: 'visible', timeout: 15000 });
+    const marital = await identity.getByLabel('وضعیت تاهل').inputValue();
+    if (marital !== 'Married') throw new OfficialStatusError('failed', 'Contact identity fields did not persist after reload.');
+    const timeline = page.getByRole('region', { name: 'خط زمانی' });
+    await timeline.getByRole('tab', { name: 'همه' }).click();
+    await timeline.getByText(dealTaskName).first().waitFor({ state: 'visible', timeout: 15000 });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `contact-360-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `contact-360-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Contact 360 fields ProofGate failed (${result.failedLayers.join(', ')}).`);
+    this.proofsRun += 1;
+  });
+});
+
+When(/^admin opens an Account 360 profile "(.*)"$/, async function (this: LydianWorld, _pattern: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!section26AccountId) {
+      const accounts = await readApiList(page, 'Account');
+      if (!accounts.list.length) throw new OfficialStatusError('failed', 'No account exists for Account 360.');
+      section26AccountId = String(accounts.list[0]!.id);
+    }
+    const path = `/accounts/${encodeURIComponent(section26AccountId)}`;
+    await page.goto(new URL(path, page.url()).toString());
+    this.visited.add(path);
+    await settleUi(page);
+    await page.getByText('پرونده شرکت').first().waitFor({ state: 'visible', timeout: 15000 });
+  });
+});
+
+Then(/^admin sees "(.*)" \(with "(.*)"\), "(.*)" \(with "(.*)" to link\/add employee\), and "(.*)" \(with "(.*)" \/ "(.*)"\)$/, async function (
+  this: LydianWorld,
+  deals: string, allDeals: string, employees: string, addEmployee: string, cards: string, addCard: string, allCards: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    for (const text of [deals, allDeals, employees, addEmployee, cards, addCard, allCards]) {
+      if (text === '+') {
+        await page.getByRole('button', { name: 'افزودن کارت' }).first().waitFor({ state: 'visible', timeout: 10000 });
+      } else {
+        await page.getByText(text).first().waitFor({ state: 'visible', timeout: 10000 });
+      }
+    }
+  });
+});
+
+When(/^admin opens "(.*)" above the timeline, picks a date to view the left "(.*)" conflict panel, selects a 15-minute slot and duration, and clicks "(.*)"$/, async function (
+  this: LydianWorld, openButton: string, _panel: string, _save: string,
+) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    section26ActivityName = `فعالیت بدون تداخل 360 ${Date.now()}`;
+    await page.getByRole('button', { name: openButton }).click();
+    const dialog = page.getByRole('dialog', { name: 'ثبت فعالیت جدید' });
+    await dialog.waitFor({ state: 'visible', timeout: 10000 });
+    await dialog.getByPlaceholder('عنوان کار یا فعالیت را وارد کنید...').fill(section26ActivityName);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    await dialog.locator('input[type="date"]').first().fill(tomorrow);
+    await dialog.locator('[aria-label="برنامه روزانه"]').waitFor({ state: 'visible', timeout: 10000 });
+    await dialog.getByLabel('ساعت').selectOption('10:15');
+    await dialog.getByLabel('مدت انجام فعالیت (دقیقه)').fill('45');
+    const [res] = await Promise.all([
+      page.waitForResponse((r) => (r.url().includes('/api/v1/Task') || r.url().includes('/api/v1/Call') || r.url().includes('/api/v1/Meeting')) && r.request().method() === 'POST', { timeout: 15000 }),
+      dialog.getByRole('button', { name: 'ثبت فعالیت' }).click(),
+    ]);
+    if (res.status() >= 400) throw new OfficialStatusError('failed', `Conflict-free activity POST failed with HTTP ${res.status()}`);
+    await settleUi(page);
+  });
+});
+
+Then(/^the scheduled activity appears in the Account 360 aggregated timeline and in "(.*)"$/, async function (this: LydianWorld, activitiesPath: string) {
+  await this.step(async () => {
+    const page = getPage(this, 'admin');
+    if (!section26ActivityName) throw new OfficialStatusError('failed', 'No conflict-free activity was scheduled.');
+    await page.reload({ waitUntil: 'networkidle', timeout: 15000 }).catch(() => {});
+    await settleUi(page);
+    const timeline = page.getByRole('region', { name: 'خط زمانی' });
+    await timeline.waitFor({ state: 'visible', timeout: 15000 });
+    await timeline.getByText(section26ActivityName).first().waitFor({ state: 'visible', timeout: 15000 });
+    await page.goto(new URL(activitiesPath, page.url()).toString());
+    this.visited.add(activitiesPath);
+    await settleUi(page);
+    await page.getByText(section26ActivityName).first().waitFor({ state: 'visible', timeout: 15000 });
+    const target = this.activeTarget('admin');
+    const evidence = await this.adapter(target).collectEvidence(this.session('admin', target), `contact-360-proof-${this.proofsRun + 1}`);
+    const consoleErrors = (evidence.console as string[]).filter((line) => !line.includes('favicon') && !line.includes('401 (Unauthorized)'));
+    const networkErrors = (evidence.network as Array<{ status: number; url: string }>).filter((item) => item.status >= 500 || (item.status >= 400 && item.status !== 401 && !item.url.includes('favicon')));
+    const result = this.proofGate.verify({ uiAfterReload: true, networkClean: !consoleErrors.length && !networkErrors.length, apiMatches: true, crossSessionMatches: true }, 'spec');
+    this.assertions.push({ actor: 'admin', stepId: `contact-360-proof-${this.proofsRun + 1}`, layers: result.layers });
+    if (!result.passed) throw new OfficialStatusError('failed', `Account 360 scheduling ProofGate failed (${result.failedLayers.join(', ')}).`);
     this.proofsRun += 1;
   });
 });

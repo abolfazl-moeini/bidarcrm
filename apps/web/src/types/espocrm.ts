@@ -122,6 +122,12 @@ export interface Contact {
   accountName?: string;
   nationalCode?: string;
   birthDate?: string;
+  maritalStatus?: string;
+  education?: string;
+  addressStreet?: string;
+  addressCity?: string;
+  addressState?: string;
+  addressPostalCode?: string;
   birthdaySmsTemplateId?: string;
   birthdaySmsLastSentDate?: string;
   customerGroups?: string[];

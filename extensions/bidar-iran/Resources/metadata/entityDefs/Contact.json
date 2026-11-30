@@ -4,8 +4,34 @@
       "type": "varchar",
       "maxLength": 10
     },
+    "maritalStatus": {
+      "type": "enum",
+      "options": ["Single", "Married", "Divorced", "Widowed"],
+      "default": "Single"
+    },
+    "education": {
+      "type": "enum",
+      "options": ["Diploma", "Associate", "Bachelor", "Master", "Doctorate", "Other"]
+    },
     "birthDate": {
       "type": "date"
+    },
+    "birthdaySmsTemplateId": {
+      "type": "varchar",
+      "maxLength": 24
+    },
+    "birthdaySmsTemplate": {
+      "type": "link"
+    },
+    "birthdaySmsLastSentDate": {
+      "type": "date",
+      "readOnly": true
+    }
+  },
+  "links": {
+    "birthdaySmsTemplate": {
+      "type": "belongsTo",
+      "entity": "BidarSmsTemplate"
     }
   }
 }

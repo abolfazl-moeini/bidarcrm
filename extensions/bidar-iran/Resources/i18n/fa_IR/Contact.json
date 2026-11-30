@@ -1,6 +1,27 @@
 {
   "fields": {
+    "customerDiscountPercent": "درصد تخفیف اختصاصی",
     "nationalCode": "کد ملی",
-    "birthDate": "تاریخ تولد"
+    "maritalStatus": "وضعیت تاهل",
+    "education": "تحصیلات",
+    "birthDate": "تاریخ تولد",
+    "birthdaySmsTemplate": "قالب پیامک تولد",
+    "birthdaySmsLastSentDate": "آخرین ارسال تبریک تولد"
+  },
+  "options": {
+    "maritalStatus": {
+      "Single": "مجرد",
+      "Married": "متاهل",
+      "Divorced": "مطلقه",
+      "Widowed": "بیوه"
+    },
+    "education": {
+      "Diploma": "دیپلم",
+      "Associate": "کاردانی",
+      "Bachelor": "کارشناسی",
+      "Master": "کارشناسی ارشد",
+      "Doctorate": "دکتری",
+      "Other": "سایر"
+    }
   }
 }
