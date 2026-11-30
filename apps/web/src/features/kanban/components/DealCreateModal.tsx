@@ -262,21 +262,33 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
     return DEFAULT_PIPELINE_STAGES;
   }, [propStages, activePipeline, stagesQuery.data]);
 
-  // Set default stage when live stages load or change (never adopt placeholder IDs).
-  const stagesLoaded = Boolean(
-    (propStages && propStages.length > 0) ||
-    (activePipeline?.stages && activePipeline.stages.length > 0) ||
-    (stagesQuery.data?.list && stagesQuery.data.list.length > 0),
+  // Live-verified stage IDs from the modal's own fresh fetch. Placeholder
+  // DEFAULT_PIPELINE_STAGES IDs (stage-1/2/3) and any stale embedded lists are
+  // never sent to the server: unverified IDs 403 on POST /Opportunity.
+  const liveStageIds = useMemo(
+    () => new Set((stagesQuery.data?.list || []).map((s) => s.id)),
+    [stagesQuery.data],
   );
+  // Set default stage when live stages load or change (never adopt placeholder IDs).
   useEffect(() => {
-    if (stagesLoaded && stages.length > 0 && !stageId) {
-      setStageId(stages[0]!.id);
+    const live = stagesQuery.data?.list || [];
+    if (live.length > 0 && (!stageId || !live.some((s) => s.id === stageId))) {
+      setStageId(live[0]!.id);
     }
-  }, [stages, stageId, stagesLoaded]);
+  }, [stagesQuery.data, stageId]);
 
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
+      // Drop entity caches from previous sessions: product/stage/contact/account
+      // rows may have been deleted and recreated since (E2E §23 selects a
+      // same-named product; two-pane buyer search must not see deleted rows).
+      // Serving the stale list lets the user pick a deleted ID, whose item
+      // POST then 403s with cannotRelateNonExisting, or hides the "new" badge.
+      void queryClient.removeQueries({ queryKey: ['products', 'list'] });
+      void queryClient.removeQueries({ queryKey: ['pipelineStages'] });
+      void queryClient.removeQueries({ queryKey: ['contacts'] });
+      void queryClient.removeQueries({ queryKey: ['accounts'] });
       setName('');
       setNameTouched(false);
       setAmount('');
@@ -301,6 +313,7 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
       setError(null);
       if (defaultPipelineId) setPipelineId(defaultPipelineId);
       if (defaultStageId) setStageId(defaultStageId);
+      else setStageId('');
 
       const nowJ = getJalaliParts();
       setJYear(nowJ.year);
@@ -521,7 +534,7 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
     const selectedStage =
       stages.find((s) => s.id === stageId) ||
       (stageId ? { id: stageId, mappedStatus: 'Prospecting', name: 'مرحله', order: 1 } : stages[0]);
-    const finalStageId = stagesLoaded ? (stageId || selectedStage?.id) : undefined;
+    const finalStageId = stageId && liveStageIds.has(stageId) ? stageId : undefined;
     const finalPipelineId = activePipeline?.id || defaultPipelineId || undefined;
     const finalStageMapped = asWon ? 'Closed Won' : (selectedStage?.mappedStatus || 'Prospecting');
 

@@ -4,6 +4,8 @@
 
 > **یادداشت محدوده نسخه ۲ (`v2`):** ماژول‌های مستقل **اتومیشن (`بخش ۲۹`)** و **سیستم تیکتینگ و پرتال مشتریان (`بخش ۲۵`)** برای **نسخه ۲** در نظر گرفته شده‌اند و در فاز فعلی پیاده‌سازی نمی‌شوند.
 
+> **یادداشت عملیاتی محیط Lydian (۱۴۰۳/۰۹/۱۰):** `scripts/build-release.sh` دایرکتوری `build/release` را با `rm -rf` بازسازی می‌کند؛ این کار هم بایندمونت کانتینر (`docker-compose.lydian.yml`) را می‌شکند و هم `build/release/data/config.php` را پاک می‌کند. ترتیب احیای محیط پس از هر بیلد کامل: `bash scripts/build-release.sh` ← `bash scripts/restore-lydian-config.sh` ← `docker compose -f docker-compose.lydian.yml up -d --force-recreate app` ← پاک‌سازی `data/cache`. کلیدهای `cryptKey`/`passwordSalt` در اسکریپت بازسازی ثابت نگه داشته شده‌اند تا رمزهای ذخیره‌شده در والیوم `bidar_lydian_db` خوانا بمانند؛ پس از هر چرخش کلید، تنظیمات پیامک/زرین‌پال/ویپ باید یک‌بار در UI ذخیره شوند. بدون کلید صریح `globalSearchEntityList` در کانفیگ، `/GlobalSearch` صفر رکورد برمی‌گرداند (ویژگی ۱۴).
+
 ---
 
 ## نقشه راه اجرای فازبندی‌شده (مرتب‌شده بر اساس وابستگی معماری)

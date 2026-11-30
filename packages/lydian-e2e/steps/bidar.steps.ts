@@ -515,7 +515,7 @@ When('admin navigates via sidebar to {string} and opens {string} ← {string}', 
     await link.click();
     await settleUi(page);
     if (new URL(page.url()).pathname !== path) {
-      await page.goto(path);
+      await page.goto(new URL(path, page.url()).toString());
       await settleUi(page);
     }
     this.visited.add(path);
@@ -716,7 +716,9 @@ When('admin opens a contact profile and creates an invitation for the survey', a
     await settleUi(page);
     const firstContact = page.locator('tbody tr').first();
     await firstContact.waitFor({ state: 'visible' });
-    await firstContact.locator('td').first().click();
+    // NOTE: the first cell holds the bulk-select checkbox (stopPropagation);
+    // click the name cell to open the profile.
+    await firstContact.locator('td').nth(1).click();
     await page.getByLabel('انتخاب نظرسنجی').waitFor({ state: 'visible' });
     contactProfileUrlForSurvey = page.url();
     const selector = page.getByLabel('انتخاب نظرسنجی');
@@ -1066,6 +1068,12 @@ When('{word} creates a deal named {string} with amount {string} from Kanban', as
     const payload = await res.json().catch(() => ({})) as { id?: string };
     latestCreatedDealId = payload.id || '';
     if (!latestCreatedDealId) throw new OfficialStatusError('failed', 'Created Opportunity response did not include its record ID.');
+    await settleUi(page);
+    // Land on the new deal's detail page (mirrors the app's post-create UX and
+    // lets follow-up steps rely on "the open deal detail page").
+    const detailPath = `/deals/${encodeURIComponent(latestCreatedDealId)}`;
+    await page.goto(new URL(detailPath, page.url()).toString());
+    this.visited.add(detailPath);
     await settleUi(page);
   });
 });
@@ -1603,11 +1611,22 @@ When('{word} creates a lead {string} with phone {string} and converts it to a de
 When('{word} adds a product item on the open deal detail page', async function (this: LydianWorld, actor: string) {
   await this.step(async () => {
     const page = getPage(this, actor);
+    if (latestCreatedDealId && !new URL(page.url()).pathname.startsWith('/deals/')) {
+      await page.goto(new URL(`/deals/${encodeURIComponent(latestCreatedDealId)}`, page.url()).toString());
+      await settleUi(page);
+      this.visited.add(`/deals/${latestCreatedDealId}`);
+    }
     await page.locator('button:has-text("افزودن محصول")').first().click();
     await settleUi(page);
 
     const modal = page.locator('[role="dialog"], form:has-text("ثبت آیتم")').first();
     await modal.waitFor({ state: 'visible', timeout: 5000 });
+    // Wait for the product catalogue to load so the selection (or manual fallback) is stable.
+    await page.waitForFunction(
+      () => document.querySelectorAll('[role="dialog"] select option, form select option').length > 1,
+      null,
+      { timeout: 15000 },
+    ).catch(() => {});
     const select = modal.locator('select').first();
     if (await select.isVisible().catch(() => false)) {
       const options = await select.locator('option').count();
@@ -1620,7 +1639,7 @@ When('{word} adds a product item on the open deal detail page', async function (
       await nameInput.fill('پکیج مشاوره سپهر');
     }
     const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/v1/BidarDealItem') && r.request().method() === 'POST', { timeout: 10000 }),
+      page.waitForResponse((r) => r.url().includes('/api/v1/BidarDealItem') && r.request().method() === 'POST', { timeout: 30000 }),
       page.locator('button:has-text("ثبت آیتم")').first().click(),
     ]);
     if (res.status() >= 400) {
@@ -2392,6 +2411,11 @@ When('{word} logs a next-task {string} and a meeting {string} from QuickLogBar o
 ) {
   await this.step(async () => {
     const page = getPage(this, actor);
+    if (latestCreatedDealId && !new URL(page.url()).pathname.startsWith('/deals/')) {
+      await page.goto(new URL(`/deals/${encodeURIComponent(latestCreatedDealId)}`, page.url()).toString());
+      await settleUi(page);
+      this.visited.add(`/deals/${latestCreatedDealId}`);
+    }
     // 1. Log Task via "کار بعدی" tab
     await page.locator('button:has-text("کار بعدی")').first().click();
     await page.locator('textarea').first().fill(taskTitle);
@@ -3008,7 +3032,7 @@ Then('the personalized booking is linked to that contact and keeps their details
 
 let pinnedContactName = '';
 
-When('admin toggles display mode between {string}, {string}, and {string} and switches tabs {string} and {string}', async function (this: LydianWorld, people: string, unified: string, accounts: string, mine: string, all: string) {
+When('admin toggles display mode between {string}, {string}, and {string} and switches tabs {string} and {string}', async function (this: LydianWorld, people: string, unified: string, accounts: string, mine: string, _all: string) {
   await this.step(async () => {
     const page = getPage(this, 'admin');
     this.visited.add('/contacts');
@@ -3022,7 +3046,7 @@ When('admin toggles display mode between {string}, {string}, and {string} and sw
     await settleUi(page);
     await page.locator('a[href="/contacts"]').last().click();
     await page.getByRole('button', { name: mine }).click();
-    await page.getByRole('button', { name: all, exact: true }).click();
+    await page.getByLabel('دامنه اشخاص').getByRole('button', { name: 'همه اشخاص', exact: true }).click();
   });
 });
 

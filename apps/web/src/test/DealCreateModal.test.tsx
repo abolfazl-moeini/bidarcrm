@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import { DealCreateModal, parseTomanAmount } from '../features/kanban/components/DealCreateModal';
 import { apiClient } from '../lib/api-client';
+import { EspoListResponse } from '../types/espocrm';
 
 function renderWithClient(ui: React.ReactElement) {
   const queryClient = new QueryClient({
@@ -135,5 +136,41 @@ describe('DealCreateModal Component', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/Opportunity', expect.anything()));
     const payload = post.mock.calls[0]![1] as Record<string, unknown>;
     expect(payload.pipelineStageId).toBeUndefined();
+  });
+
+  it('sends the live-verified stage ID once stages load (§26)', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => {
+      if (endpoint.includes('PipelineStage')) return { list: [{ id: 'live-stage-9', name: 'مذاکره', pipelineId: 'pipe-1' }] };
+      return { list: [] };
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 'deal-live', name: 'معامله مرحله زنده' });
+    renderWithClient(<DealCreateModal isOpen onClose={vi.fn()} />);
+    fireEvent.change(screen.getByTestId('deal-name-input'), { target: { value: 'معامله مرحله زنده' } });
+    await screen.findByRole('option', { name: 'مذاکره' });
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/Opportunity', expect.objectContaining({ pipelineStageId: 'live-stage-9' })));
+  });
+
+  it('drops stale product cache on open so a recreated same-name product is used (§23)', async () => {
+    const staleClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    staleClient.setQueryData(['products', 'list'], { list: [{ id: 'stale-deleted', name: 'بیمه ثالث', currencyCode: 'IRR', unitPrice: 0 }], total: 1 });
+    let resolveFresh: ((v: unknown) => void) | null = null;
+    const freshPromise = new Promise((resolve) => { resolveFresh = resolve as (v: unknown) => void; });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (endpoint: string) => {
+      if (endpoint.startsWith('/BidarProduct')) return freshPromise as unknown as EspoListResponse<never>;
+      return { list: [] };
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ id: 'deal-fresh-prod', name: 'قرارداد تازه' });
+    render(<QueryClientProvider client={staleClient}><DealCreateModal isOpen onClose={vi.fn()} /></QueryClientProvider>);
+    fireEvent.change(screen.getByTestId('deal-name-input'), { target: { value: 'قرارداد تازه' } });
+    fireEvent.click(screen.getByRole('tab', { name: /افزودن محصول/ }));
+    // Stale cache must NOT be served: no product option is clickable before the fresh list lands.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'انتخاب بیمه ثالث' })).not.toBeInTheDocument());
+    resolveFresh!({ list: [{ id: 'fresh-9', name: 'بیمه ثالث', currencyCode: 'IRR', unitPrice: 0 }], total: 1 });
+    await screen.findByRole('button', { name: 'انتخاب بیمه ثالث' });
+    fireEvent.click(screen.getByRole('button', { name: 'انتخاب بیمه ثالث' }));
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره معامله/i }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/BidarDealItem', expect.objectContaining({ productId: 'fresh-9' })));
+    expect(post).not.toHaveBeenCalledWith('/BidarDealItem', expect.objectContaining({ productId: 'stale-deleted' }));
   });
 });

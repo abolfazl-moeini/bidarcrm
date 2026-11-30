@@ -72,6 +72,19 @@ describe('DealCreateModal two-pane buyer flow (§23)', () => {
     expect((await screen.findAllByText('جدید')).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('drops stale buyer caches on open so a deleted buyer shows the new badge (§23)', async () => {
+    const staleClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    staleClient.setQueryData(['contacts', 'list'], { list: [{ id: 'stale-contact', name: 'محمد احمدی', firstName: 'محمد', lastName: 'احمدی' }], total: 1 });
+    staleClient.setQueryData(['accounts', 'list'], { list: [{ id: 'stale-account', name: 'سرو' }], total: 1 });
+    const get = vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ list: [] }));
+    render(<QueryClientProvider client={staleClient}><DealCreateModal isOpen onClose={vi.fn()} /></QueryClientProvider>);
+    fireEvent.change(screen.getByTestId('deal-contact-selector'), { target: { value: 'محمد احمدی' } });
+    // Fresh (empty) buyer lists must be fetched; stale deleted rows must not match.
+    await waitFor(() => expect(get.mock.calls.some(([url]) => String(url).includes('/Contact'))).toBe(true));
+    expect(await screen.findAllByText('جدید')).not.toHaveLength(0);
+    expect(screen.queryByText('این خریدار قبلا در دیدار شما ثبت شده است')).not.toBeInTheDocument();
+  });
+
   it('computes product totals from quantity, unit price, and discount', async () => {
     mockBasics((url) => url.includes('/BidarProduct') ? { list: [{ id: 'prod-1', name: 'بیمه ثالث', unitPrice: 10000000 }] } : undefined);
     renderWithClient(<DealCreateModal isOpen onClose={vi.fn()} />);
