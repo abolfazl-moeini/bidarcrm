@@ -1,0 +1,34 @@
+{
+  "fields": {
+    "name": {
+      "type": "varchar",
+      "required": true,
+      "maxLength": 100
+    },
+    "provider": {
+      "type": "enum",
+      "required": true,
+      "options": [
+        "Kavenegar",
+        "Mediana"
+      ],
+      "default": "Kavenegar"
+    },
+    "apiKey": {
+      "type": "password",
+      "required": true
+    },
+    "senderLine": {
+      "type": "varchar",
+      "maxLength": 32
+    },
+    "isDefault": {
+      "type": "bool",
+      "default": false
+    }
+  },
+  "collection": {
+    "orderBy": "name",
+    "order": "asc"
+  }
+}

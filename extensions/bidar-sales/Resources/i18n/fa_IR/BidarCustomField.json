@@ -1,0 +1,4 @@
+{
+  "scopeNames": { "BidarCustomField": "فیلد سفارشی" },
+  "fields": { "entityType": "موجودیت", "label": "عنوان فیلد", "fieldKey": "کلید فیلد", "fieldType": "نوع فیلد", "options": "گزینه‌ها", "required": "اجباری", "showInForm": "نمایش در فرم", "showInSidebar": "نمایش در پرونده", "isActive": "فعال" }
+}

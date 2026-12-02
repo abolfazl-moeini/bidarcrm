@@ -1,0 +1,18 @@
+{
+  "scopeNames": { "singular": "وب‌فرم", "plural": "وب‌فرم‌ها" },
+  "fieldLabels": {
+    "name": "نام فرم",
+    "status": "وضعیت",
+    "outputEntity": "نوع خروجی",
+    "titlePrefix": "پیشوند عنوان",
+    "pipelineId": "کاریز هدف",
+    "pipelineStageId": "مرحله هدف",
+    "leadSourceId": "شیوه آشنایی",
+    "fieldDefinitions": "فیلدهای فرم",
+    "requiredFields": "فیلدهای اجباری",
+    "assigneeIds": "کارشناسان توزیع نوبتی",
+    "introText": "متن معرفی",
+    "thankYouMessage": "پیام تشکر",
+    "redirectUrl": "نشانی انتقال"
+  }
+}

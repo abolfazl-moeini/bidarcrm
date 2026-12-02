@@ -119,12 +119,42 @@ describe('AppShell Component & Layout Structure', () => {
     );
 
     expect(screen.getByText('ابوالفضل معینی')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /معامله جدید/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    expect(screen.getByRole('menuitem', { name: /افزودن معامله/i })).toBeInTheDocument();
 
     const logoutBtn = screen.getByRole('button', { name: /خروج از حساب|خروج/i });
     expect(logoutBtn).toBeInTheDocument();
 
     fireEvent.click(logoutBtn);
     expect(logoutSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a global quick-add menu for the supported record types', () => {
+    vi.spyOn(authStore, 'getState').mockReturnValue({
+      user: { id: '1', userName: 'admin', name: 'مدیر سیستم', isAdmin: true },
+      token: 'valid-token', isAuthenticated: true, isLoading: false, error: null,
+    });
+    const onNavigate = vi.fn();
+    const onNewDeal = vi.fn();
+    const onNewContact = vi.fn();
+    const onNewAccount = vi.fn();
+    const onNewCareCard = vi.fn();
+    render(<AppShell onNavigate={onNavigate} onNewDeal={onNewDeal} onNewContact={onNewContact} onNewAccount={onNewAccount} onNewCareCard={onNewCareCard} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /افزودن شخص/i }));
+    expect(onNewContact).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /افزودن شرکت/i }));
+    expect(onNewAccount).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /افزودن معامله/i }));
+    expect(onNewDeal).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /افزودن کارت/i }));
+    expect(onNewCareCard).toHaveBeenCalledTimes(1);
   });
 });

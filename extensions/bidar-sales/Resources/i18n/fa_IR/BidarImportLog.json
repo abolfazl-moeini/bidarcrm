@@ -1,0 +1,17 @@
+{
+  "fields": {
+    "name": "نام ایمپورت",
+    "entityType": "نوع داده",
+    "duplicateStrategy": "رفتار موارد تکراری",
+    "status": "وضعیت",
+    "totalRows": "تعداد ردیف",
+    "createdCount": "تعداد ساخته‌شده",
+    "mergedCount": "تعداد ادغام‌شده",
+    "errorDetails": "خطاها"
+  },
+  "options": {
+    "entityType": { "Contact": "شخص", "Account": "شرکت", "Opportunity": "معامله", "BidarCareCard": "کارت", "BidarProduct": "محصول", "Task": "فعالیت", "Note": "یادداشت" },
+    "duplicateStrategy": { "merge": "ادغام", "duplicate": "ثبت جداگانه" },
+    "status": { "Completed": "انجام‌شده", "Partial": "انجام‌شده با خطا", "Failed": "ناموفق" }
+  }
+}

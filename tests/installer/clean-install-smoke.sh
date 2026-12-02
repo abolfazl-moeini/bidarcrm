@@ -402,6 +402,28 @@ else
     log_fail "Top-level tests directory unexpectedly present in release bundle"
 fi
 
+# Check runtime credentials/state that must never ship in a release.
+RUNTIME_FILES=(
+    "data/config.php"
+    "data/config-internal.php"
+    "data/state.php"
+)
+for runtime_file in "${RUNTIME_FILES[@]}"; do
+    if [[ ! -f "${SMOKE_DIR}/${runtime_file}" ]]; then
+        log_pass "Runtime file excluded from release: ${runtime_file}"
+    else
+        log_fail "Forbidden runtime file present in release: ${runtime_file}"
+    fi
+done
+
+for runtime_dir in "data/cache" "data/upload" "data/tmp" "logs"; do
+    if [[ -d "${SMOKE_DIR}/${runtime_dir}" ]] && [[ -n "$(find "${SMOKE_DIR}/${runtime_dir}" -mindepth 1 -print -quit 2>/dev/null)" ]]; then
+        log_fail "Runtime directory is not empty in release: ${runtime_dir}"
+    else
+        log_pass "Runtime directory empty or absent in release: ${runtime_dir}"
+    fi
+done
+
 # ------------------------------------------------------------------------------
 # 8. White-Label Verification Gate (AGPLv3 Section 7(b) & Zero-Leakage)
 # ------------------------------------------------------------------------------

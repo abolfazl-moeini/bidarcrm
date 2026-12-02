@@ -1,0 +1,13 @@
+{
+  "scopeNames": { "BidarInvoiceDocument": "فاکتور و پیش‌فاکتور" },
+  "fields": {
+    "name": "عنوان سند", "documentType": "نوع سند", "number": "شماره", "numberLabel": "شماره نمایشی", "subtotal": "جمع ردیف‌ها",
+    "globalDiscount": "تخفیف کل", "customerDiscount": "تخفیف مشتری", "customerDiscountPercent": "درصد تخفیف مشتری",
+    "taxPercent": "درصد مالیات", "taxableAmount": "مبلغ مشمول مالیات", "taxAmount": "مبلغ مالیات",
+    "total": "مبلغ نهایی", "status": "وضعیت", "opportunity": "معامله"
+  },
+  "options": {
+    "documentType": { "Proforma": "پیش‌فاکتور", "Invoice": "فاکتور" },
+    "status": { "Draft": "پیش‌نویس", "Issued": "صادر شده", "Paid": "پرداخت شده", "Cancelled": "لغو شده" }
+  }
+}

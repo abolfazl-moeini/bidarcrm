@@ -27,6 +27,19 @@ run_with_timeout() {
     fi
 }
 
+# Portable SHA-256: shasum on macOS, sha256sum on Linux.
+file_sha256() {
+    local file="$1"
+
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "${file}" | awk '{print $1}'
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "${file}" | awk '{print $1}'
+    else
+        return 1
+    fi
+}
+
 # 1. Version Detection
 VERSION_FILE="${ROOT_DIR}/engine.version"
 if [[ ! -f "${VERSION_FILE}" ]]; then
@@ -57,6 +70,17 @@ else
     curl -fSL --progress-bar --connect-timeout 30 --max-time 180 "${DOWNLOAD_URL}" -o "${CACHED_ZIP}"
     SOURCE_ARCHIVE="${CACHED_ZIP}"
 fi
+
+# 2b. Verify the pinned engine checksum before extracting anything.
+SHA_FILE="${ENGINE_SHA256_FILE:-${ROOT_DIR}/engine.sha256}"
+[[ -f "${SHA_FILE}" ]] || die "No pinned engine checksum found at ${SHA_FILE}"
+EXPECTED_SHA="$(grep -Eo '[a-fA-F0-9]{64}' "${SHA_FILE}" | head -n 1 || true)"
+[[ -n "${EXPECTED_SHA}" ]] || die "no SHA-256 digest found in ${SHA_FILE}"
+EXPECTED_SHA="$(printf '%s' "${EXPECTED_SHA}" | tr '[:upper:]' '[:lower:]')"
+ACTUAL_SHA="$(file_sha256 "${SOURCE_ARCHIVE}")" || die "cannot compute SHA-256 with shasum or sha256sum"
+[[ "${ACTUAL_SHA}" == "${EXPECTED_SHA}" ]] \
+    || die "SHA-256 mismatch for $(basename "${SOURCE_ARCHIVE}"): expected ${EXPECTED_SHA}, got ${ACTUAL_SHA}"
+echo "==> SHA-256 verified for $(basename "${SOURCE_ARCHIVE}")"
 
 # 3. Extract into engine/ if not already extracted
 if [[ ! -f "${ENGINE_DIR}/bootstrap.php" && ! -f "${ENGINE_DIR}/command.php" ]]; then

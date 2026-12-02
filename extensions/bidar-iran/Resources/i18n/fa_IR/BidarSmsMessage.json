@@ -11,7 +11,9 @@
   "options": {
     "status": {
       "sent": "ارسال شده",
+      "delivered": "تحویل شده",
       "scheduled": "زمان‌بندی شده",
+      "processing": "در حال ارسال",
       "failed": "ناموفق",
       "received": "دریافت شده"
     }

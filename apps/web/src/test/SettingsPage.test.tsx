@@ -123,3 +123,44 @@ describe('SettingsPage tab hash persistence (§21)', () => {
     window.location.hash = '';
   });
 });
+
+describe('SettingsPage API key status and prefix (C4)', () => {
+  it('renders a revoked key with the revoked badge and without a revoke button', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      list: [
+        {
+          id: 'key-revoked',
+          name: 'کلید باطل‌شده',
+          keyPrefix: 'bdr_12345678...',
+          isActive: false,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByText('باطل‌شده')).toBeInTheDocument();
+    expect(screen.queryByTitle('ابطال کلید')).not.toBeInTheDocument();
+  });
+
+  it('does not duplicate the prefix ellipsis when the server prefix already ends with ...', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      list: [
+        {
+          id: 'key-1',
+          name: 'کلید فعال',
+          keyPrefix: 'bdr_12345678...',
+          isActive: true,
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+
+    const { container } = render(<SettingsPage />);
+
+    await screen.findByText('کلید فعال');
+    expect(container.textContent).not.toContain('......');
+    expect(await screen.findByText('فعال')).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,10 @@
+{
+  "module": "BidarSales",
+  "entity": true,
+  "object": true,
+  "acl": true,
+  "aclScope": "BidarImportLog",
+  "customizable": false,
+  "tab": false,
+  "aclPortal": false
+}

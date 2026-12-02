@@ -1,0 +1,59 @@
+services:
+  app:
+    container_name: bidar-lydian-app
+    image: arm64v8/wordpress
+    platform: linux/arm64/v8
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    ports:
+      - "127.0.0.1:18089:80"
+    volumes:
+      - ./build/release:/var/www/html
+      - ./docker/php.ini:/usr/local/etc/php/conf.d/bidar.ini:ro
+    networks:
+      - bidar_lydian_net
+    command: >
+      bash -c "
+      php -m | grep -q pdo_mysql || docker-php-ext-install pdo_mysql &&
+      a2enmod rewrite &&
+      a2enmod headers &&
+      chown -R www-data:www-data /var/www/html/data /var/www/html/custom 2>/dev/null || true &&
+      apache2-foreground
+      "
+
+  db:
+    container_name: bidar-lydian-db
+    image: arm64v8/mysql
+    platform: linux/arm64/v8
+    restart: "no"
+    mem_limit: 1g
+    command:
+      - --innodb-buffer-pool-size=256M
+      - --performance-schema=OFF
+      - --max-connections=100
+    ports:
+      - "127.0.0.1:13316:3306"
+    environment:
+      MYSQL_DATABASE: bidarcrm
+      MYSQL_USER: bidaruser
+      MYSQL_PASSWORD: bidarpass
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - bidar_lydian_db:/var/lib/mysql
+    networks:
+      - bidar_lydian_net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  bidar_lydian_db:
+
+networks:
+  bidar_lydian_net:
+    driver: bridge

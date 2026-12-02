@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 100 },
+    "keyword": { "type": "varchar", "required": true, "maxLength": 100 },
+    "replyText": { "type": "text", "required": true },
+    "matchType": { "type": "enum", "options": ["contains", "exact"], "default": "contains" },
+    "isActive": { "type": "bool", "default": true },
+    "addSender": { "type": "bool", "default": false }
+  },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

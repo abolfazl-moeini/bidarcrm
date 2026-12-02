@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Espo\Modules\BidarSales\Services;
 
 use DateTimeImmutable;
+use DateTimeZone;
+use Morilog\Jalali\Jalalian;
 
 class DashboardSummaryService
 {
@@ -16,6 +18,29 @@ class DashboardSummaryService
         'NotQualified' => 'نبود نیاز واقعی',
         'Other' => 'سایر',
     ];
+
+    /** @param list<array<string, mixed>> $deals @return list<array<string, mixed>> */
+    public function filterDealsByTeam(array $deals, ?string $teamId): array
+    {
+        if ($teamId === null || trim($teamId) === '') {
+            return $deals;
+        }
+
+        return array_values(array_filter($deals, static function (array $deal) use ($teamId): bool {
+            $teamIds = $deal['teamIds'] ?? [];
+            return is_array($teamIds) && in_array($teamId, $teamIds, true);
+        }));
+    }
+
+    /** @param list<array<string, mixed>> $activities @return list<array<string, mixed>> */
+    public function filterActivitiesByTeam(array $activities, ?string $teamId): array
+    {
+        if ($teamId === null || trim($teamId) === '') return $activities;
+        return array_values(array_filter($activities, static function (array $activity) use ($teamId): bool {
+            $teamIds = $activity['teamIds'] ?? [];
+            return is_array($teamIds) && in_array($teamId, $teamIds, true);
+        }));
+    }
 
     /**
      * @param list<array<string, mixed>> $deals
@@ -73,9 +98,18 @@ class DashboardSummaryService
         }
 
         $salesCycles = [];
+        $closedVelocity = ['won' => [], 'lost' => []];
+        $dealsTrendMap = [];
+        $salesByProductMap = [];
         $lossReasonsMap = [];
         $salesRepsMap = [];
         $leadSourcesMap = [];
+        $leadSourceTimeMap = [];
+        $leadSourcesMap['تعیین نشده'] = [
+            'source' => 'تعیین نشده', 'label' => 'تعیین نشده', 'count' => 0, 'amount' => 0.0,
+            'openCount' => 0, 'openAmount' => 0.0, 'lostCount' => 0, 'lostAmount' => 0.0,
+            'wonCount' => 0, 'wonAmount' => 0.0,
+        ];
 
         foreach ($deals as $deal) {
             $amount = (float) ($deal['amount'] ?? 0);
@@ -89,6 +123,37 @@ class DashboardSummaryService
 
             $isWon = $this->isDealWon($deal, $stageObj, $stages);
             $isLost = $this->isDealLost($deal, $stageObj, $stages);
+
+            if (!empty($deal['createdAt'])) {
+                try {
+                    $trendDate = new DateTimeImmutable((string) $deal['createdAt'], new DateTimeZone('Asia/Tehran'));
+                    $trendPeriod = Jalalian::fromDateTime($trendDate)->format('Y-m');
+                    if (!isset($dealsTrendMap[$trendPeriod])) $dealsTrendMap[$trendPeriod] = ['period' => $trendPeriod, 'createdCount' => 0, 'wonCount' => 0, 'lostCount' => 0, 'openCount' => 0, 'wonAmount' => 0.0, 'lostAmount' => 0.0, 'openAmount' => 0.0];
+                    $dealsTrendMap[$trendPeriod]['createdCount']++;
+                    if ($isWon) { $dealsTrendMap[$trendPeriod]['wonCount']++; $dealsTrendMap[$trendPeriod]['wonAmount'] += $amount; }
+                    elseif ($isLost) { $dealsTrendMap[$trendPeriod]['lostCount']++; $dealsTrendMap[$trendPeriod]['lostAmount'] += $amount; }
+                    else { $dealsTrendMap[$trendPeriod]['openCount']++; $dealsTrendMap[$trendPeriod]['openAmount'] += $amount; }
+                } catch (\Throwable) {
+                    // Keep malformed create dates out of the temporal trend.
+                }
+            }
+            if (($isWon || $isLost) && !empty($deal['createdAt']) && !empty($deal['closeDate'])) {
+                try {
+                    $created = new DateTimeImmutable(substr((string) $deal['createdAt'], 0, 10), new DateTimeZone('Asia/Tehran'));
+                    $closed = new DateTimeImmutable(substr((string) $deal['closeDate'], 0, 10), new DateTimeZone('Asia/Tehran'));
+                    $diff = $created->diff($closed);
+                    $closedVelocity[$isWon ? 'won' : 'lost'][] = $diff->invert ? 0.0 : (float) $diff->days;
+                } catch (\Throwable) {
+                    // Invalid dates should not affect velocity averages.
+                }
+            }
+            if ($isWon) {
+                foreach ($this->lossProductBuckets($deal, $amount) as [$productKey, $productLabel, $productAmount]) {
+                    if (!isset($salesByProductMap[$productKey])) $salesByProductMap[$productKey] = ['key' => $productKey, 'label' => $productLabel, 'count' => 0, 'amount' => 0.0];
+                    $salesByProductMap[$productKey]['count']++;
+                    $salesByProductMap[$productKey]['amount'] += $productAmount;
+                }
+            }
 
             if ($isWon) {
                 $wonCount++;
@@ -188,31 +253,88 @@ class DashboardSummaryService
             // leadSourceBreakdown aggregation
             $source = (string) ($deal['source'] ?? $deal['leadSource'] ?? '');
             if ($source === '') {
-                $source = 'سایر';
+                $source = 'تعیین نشده';
             }
             if (!isset($leadSourcesMap[$source])) {
                 $leadSourcesMap[$source] = [
                     'source' => $source,
+                    'label' => $source,
                     'count' => 0,
+                    'amount' => 0.0,
+                    'openCount' => 0,
+                    'openAmount' => 0.0,
+                    'lostCount' => 0,
+                    'lostAmount' => 0.0,
                     'wonCount' => 0,
                     'wonAmount' => 0.0,
                 ];
             }
             $leadSourcesMap[$source]['count']++;
+            $leadSourcesMap[$source]['amount'] += $amount;
             if ($isWon) {
                 $leadSourcesMap[$source]['wonCount']++;
                 $leadSourcesMap[$source]['wonAmount'] += $amount;
+            } elseif ($isLost) {
+                $leadSourcesMap[$source]['lostCount']++;
+                $leadSourcesMap[$source]['lostAmount'] += $amount;
+            } else {
+                $leadSourcesMap[$source]['openCount']++;
+                $leadSourcesMap[$source]['openAmount'] += $amount;
+            }
+
+            if (!empty($deal['createdAt'])) {
+                try {
+                    $createdAt = new DateTimeImmutable((string) $deal['createdAt'], new DateTimeZone('Asia/Tehran'));
+                    $period = Jalalian::fromDateTime($createdAt)->format('Y-m');
+                    $timeKey = $period . "\0" . $source;
+                    if (!isset($leadSourceTimeMap[$timeKey])) {
+                        $leadSourceTimeMap[$timeKey] = [
+                            'period' => $period,
+                            'source' => $source,
+                            'label' => $source,
+                            'openCount' => 0,
+                            'openAmount' => 0.0,
+                            'lostCount' => 0,
+                            'lostAmount' => 0.0,
+                            'wonCount' => 0,
+                            'wonAmount' => 0.0,
+                        ];
+                    }
+                    $statusKey = $isWon ? 'won' : ($isLost ? 'lost' : 'open');
+                    $leadSourceTimeMap[$timeKey][$statusKey . 'Count']++;
+                    $leadSourceTimeMap[$timeKey][$statusKey . 'Amount'] += $amount;
+                } catch (\Throwable) {
+                    // Ignore malformed create dates in analytics buckets.
+                }
             }
         }
 
         $overdueActivitiesCount = 0;
+        $completedActivitiesCount = 0;
+        $activityUsers = [];
+        $activitiesByWorkingHour = [];
         $overdueStatuses = ['Not Started', 'Started', 'Planned'];
         foreach ($activities as $act) {
             $status = (string) ($act['status'] ?? '');
             if (in_array($status, $overdueStatuses, true) && !empty($act['isOverdue'])) {
                 $overdueActivitiesCount++;
             }
+            if (in_array($status, ['Completed', 'Held'], true)) {
+                $completedActivitiesCount++;
+                $userId = (string) ($act['assignedUserId'] ?? '');
+                if ($userId !== '') $activityUsers[$userId] = true;
+                $dateStart = (string) ($act['dateStart'] ?? '');
+                if ($dateStart !== '') {
+                    try {
+                        $hour = (int) (new DateTimeImmutable($dateStart, new DateTimeZone('Asia/Tehran')))->format('G');
+                        if ($hour >= 9 && $hour <= 23) $activitiesByWorkingHour[$hour] = ($activitiesByWorkingHour[$hour] ?? 0) + 1;
+                    } catch (\Throwable) {
+                        // Ignore records with malformed activity dates.
+                    }
+                }
+            }
         }
+        ksort($activitiesByWorkingHour);
 
         // 1. conversionRate: round((wonCount / max(1, wonCount + lostCount)) * 100, 1), 0.0 if wonCount + lostCount == 0
         $totalClosed = $wonCount + $lostCount;
@@ -242,6 +364,30 @@ class DashboardSummaryService
         usort($leadSourceBreakdown, function ($a, $b) {
             return ($b['count'] <=> $a['count']) ?: ($b['wonAmount'] <=> $a['wonAmount']);
         });
+        $leadSourceTimeBreakdown = array_values($leadSourceTimeMap);
+        usort($leadSourceTimeBreakdown, static fn (array $left, array $right): int => strcmp($left['period'] . $left['source'], $right['period'] . $right['source']));
+        $dealsTrend = array_values($dealsTrendMap);
+        usort($dealsTrend, static fn (array $left, array $right): int => strcmp($left['period'], $right['period']));
+        $salesByProduct = array_values($salesByProductMap);
+        usort($salesByProduct, static fn (array $left, array $right): int => ($right['amount'] <=> $left['amount']) ?: strcmp($left['label'], $right['label']));
+        $velocityAverage = static fn (array $days): ?float => $days === [] ? null : round(array_sum($days) / count($days), 1);
+
+        $lossReasonAnalysis = [];
+        foreach (['time', 'reason', 'user', 'stage', 'product'] as $axis) {
+            $lossReasonAnalysis[$axis] = $this->calculateLossReasonAnalysis($deals, $axis, $stages);
+        }
+        $lossReasonAnalysisBySource = [];
+        $lossSources = [];
+        foreach ($deals as $deal) {
+            if (!$this->isDealLost($deal, null, $stages)) continue;
+            $source = trim((string) ($deal['source'] ?? $deal['leadSource'] ?? '')) ?: 'تعیین نشده';
+            $lossSources[$source] = true;
+        }
+        foreach (array_keys($lossSources) as $source) {
+            foreach (['time', 'reason', 'user', 'stage', 'product'] as $axis) {
+                $lossReasonAnalysisBySource[$source][$axis] = $this->calculateLossReasonAnalysis($deals, $axis, $stages, $source);
+            }
+        }
 
         $goalResult = null;
         if ($goal !== null) {
@@ -264,14 +410,93 @@ class DashboardSummaryService
             'lostCount' => $lostCount,
             'rottenCount' => $rottenCount,
             'overdueActivitiesCount' => $overdueActivitiesCount,
+            'completedActivitiesCount' => $completedActivitiesCount,
+            'activeActivityUsersCount' => count($activityUsers),
+            'activitiesByWorkingHour' => $activitiesByWorkingHour,
             'funnelStages' => array_values($stageMetrics),
             'conversionRate' => $conversionRate,
             'avgSalesCycleDays' => $avgSalesCycleDays,
             'lossReasonsBreakdown' => $lossReasonsBreakdown,
+            'lossReasonAnalysis' => $lossReasonAnalysis,
+            'lossReasonAnalysisBySource' => $lossReasonAnalysisBySource,
             'topSalesReps' => $topSalesReps,
             'leadSourceBreakdown' => $leadSourceBreakdown,
+            'leadSourceTimeBreakdown' => $leadSourceTimeBreakdown,
+            'dealsTrend' => $dealsTrend,
+            'salesByProduct' => $salesByProduct,
+            'conversionVelocity' => ['wonAverageDays' => $velocityAverage($closedVelocity['won']), 'lostAverageDays' => $velocityAverage($closedVelocity['lost']), 'wonCount' => count($closedVelocity['won']), 'lostCount' => count($closedVelocity['lost'])],
             'goal' => $goalResult,
         ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $deals
+     * @param list<array<string, mixed>> $stages
+     * @return list<array{key: string, label: string, count: int, amount: float}>
+     */
+    public function calculateLossReasonAnalysis(array $deals, string $axis, array $stages = [], ?string $sourceFilter = null): array
+    {
+        $allowed = ['time', 'reason', 'user', 'stage', 'product'];
+        if (!in_array($axis, $allowed, true)) throw new \InvalidArgumentException('Unsupported loss analysis axis.');
+        $rows = [];
+        foreach ($deals as $deal) {
+            if (!$this->isDealLost($deal, null, $stages)) continue;
+            $source = trim((string) ($deal['source'] ?? $deal['leadSource'] ?? '')) ?: 'تعیین نشده';
+            if ($sourceFilter !== null && $source !== $sourceFilter) continue;
+            $amount = (float) ($deal['amount'] ?? 0);
+            $buckets = match ($axis) {
+                'time' => $this->lossTimeBucket($deal),
+                'reason' => [[
+                    (string) ($deal['lossReason'] ?? 'Other') ?: 'Other',
+                    (string) ($deal['lossReasonLabel'] ?? self::LOSS_REASON_LABELS[(string) ($deal['lossReason'] ?? 'Other')] ?? 'سایر'),
+                    $amount,
+                ]],
+                'user' => [[(string) ($deal['assignedUserId'] ?? 'unassigned') ?: 'unassigned', (string) ($deal['assignedUserName'] ?? 'بدون مسئول') ?: 'بدون مسئول', $amount]],
+                'stage' => [[(string) ($deal['pipelineStageId'] ?? $deal['stageId'] ?? $deal['stage'] ?? 'unknown'), (string) ($deal['stageName'] ?? $deal['stage'] ?? 'بدون مرحله'), $amount]],
+                'product' => $this->lossProductBuckets($deal, $amount),
+            };
+            foreach ($buckets as [$key, $label, $bucketAmount]) {
+                if (!isset($rows[$key])) $rows[$key] = ['key' => $key, 'label' => $label, 'count' => 0, 'amount' => 0.0];
+                $rows[$key]['count']++;
+                $rows[$key]['amount'] += $bucketAmount;
+            }
+        }
+        $result = array_values($rows);
+        usort($result, static fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcmp($a['label'], $b['label']));
+        return $result;
+    }
+
+    /** @param array<string, mixed> $deal @return list<array{string, string, float}> */
+    private function lossTimeBucket(array $deal): array
+    {
+        $createdAt = (string) ($deal['createdAt'] ?? '');
+        if ($createdAt === '') return [['unknown', 'بدون تاریخ', (float) ($deal['amount'] ?? 0)]];
+        try {
+            $month = Jalalian::fromDateTime(new DateTimeImmutable($createdAt, new DateTimeZone('Asia/Tehran')))->format('Y-m');
+            return [[$month, $month, (float) ($deal['amount'] ?? 0)]];
+        } catch (\Throwable) {
+            return [['unknown', 'بدون تاریخ', (float) ($deal['amount'] ?? 0)]];
+        }
+    }
+
+    /** @param array<string, mixed> $deal @return list<array{string, string, float}> */
+    private function lossProductBuckets(array $deal, float $amount): array
+    {
+        $names = $deal['productNames'] ?? [];
+        if (!is_array($names)) $names = [];
+        $names = array_values(array_unique(array_filter(array_map(static fn ($name): string => is_scalar($name) ? trim((string) $name) : '', $names))));
+        if ($names === []) return [['unassigned', 'بدون محصول', $amount]];
+        $productAmounts = $deal['productAmounts'] ?? [];
+        $allocated = 0.0;
+        $result = [];
+        foreach ($names as $index => $name) {
+            $productAmount = is_array($productAmounts) && isset($productAmounts[$name])
+                ? max(0.0, (float) $productAmounts[$name])
+                : ($index === count($names) - 1 ? $amount - $allocated : $amount / count($names));
+            $allocated += $productAmount;
+            $result[] = [$name, $name, $productAmount];
+        }
+        return $result;
     }
 
     /**

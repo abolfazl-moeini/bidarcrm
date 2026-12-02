@@ -1,0 +1,12 @@
+{
+  "ProcessScheduledSms": {
+    "name": "Process Scheduled Bidar SMS",
+    "scheduling": "* * * * *",
+    "jobClassName": "Espo\\Modules\\BidarIran\\Jobs\\ProcessScheduledSms"
+  },
+  "ProcessBirthdaySms": {
+    "name": "Process Birthday Bidar SMS",
+    "scheduling": "0 9 * * *",
+    "jobClassName": "Espo\\Modules\\BidarIran\\Jobs\\ProcessBirthdaySms"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "scopeNames": { "BidarCustomerGroup": "گروه مشتری" },
+  "fields": { "name": "عنوان گروه", "parent": "گروه والد", "color": "رنگ", "isActive": "فعال" }
+}

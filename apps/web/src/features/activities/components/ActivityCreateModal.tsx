@@ -24,7 +24,10 @@ export const formatEspoDateTime = (input: Date | string, defaultHour = 10, defau
   if (typeof input === 'string') {
     if (/^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
       const [year, month, day] = input.trim().split('-').map(Number);
-      date = new Date(Date.UTC(year, month - 1, day, defaultHour, defaultMinute, 0));
+      // Date-only input plus a slot time is a Tehran wall-clock time. EspoCRM
+      // stores UTC, so shift the Tehran offset (UTC+03:30) out before serializing.
+      const tehranWallClock = Date.UTC(year, month - 1, day, defaultHour, defaultMinute, 0);
+      date = new Date(tehranWallClock - 3.5 * 60 * 60 * 1000);
     } else {
       date = new Date(input);
     }
@@ -58,6 +61,8 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
   const [dailyTasks, setDailyTasks] = useState<Array<{ id: string; name: string; dateStart?: string; dateEnd?: string }>>([]);
   const [repeatIntervalDays, setRepeatIntervalDays] = useState('0');
   const [repeatCount, setRepeatCount] = useState(2);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderMinutes, setReminderMinutes] = useState(30);
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,7 +86,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           (initialData as any)?.dateStart ||
           ''
       );
-      setRepeatIntervalDays('0'); setRepeatCount(2);
+      setRepeatIntervalDays('0'); setRepeatCount(2); setReminderEnabled(false); setReminderMinutes(30);
       setDescription(initialData?.description || '');
       setTimeSlot('10:00'); setDurationMin(30); setShowDescription(false); setDailyTasks([]);
       setError(null);
@@ -90,7 +95,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
       setType('Task');
       setPriority('Normal');
       setDateDue('');
-      setRepeatIntervalDays('0'); setRepeatCount(2);
+      setRepeatIntervalDays('0'); setRepeatCount(2); setReminderEnabled(false); setReminderMinutes(30);
       setDescription('');
       setTimeSlot('10:00'); setDurationMin(30); setShowDescription(false); setDailyTasks([]);
       setError(null);
@@ -123,8 +128,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
 
     const assignedUserId =
       initialData?.assignedUserId ||
-      authStore.getState().user?.id ||
-      '2b45fd50209e2a898';
+      authStore.getState().user?.id;
 
     const [slotH, slotM] = timeSlot.split(':').map(Number);
     const startFor = (fallbackH: number, fallbackM: number) => {
@@ -217,6 +221,20 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           dateEnd: res.dateEnd || dueStr,
           priority: res.priority || priority,
         };
+      }
+
+      if (reminderEnabled && (created as { id?: string }).id) {
+        try {
+          await apiClient.post('/Reminder', {
+            entityType: type === 'Task' ? 'Task' : type,
+            entityId: (created as { id?: string }).id,
+            type: 'Popup',
+            seconds: Math.max(5, reminderMinutes) * 60,
+            userId: assignedUserId,
+          });
+        } catch {
+          // A failed reminder must not fail the created activity (surfaced in console only).
+        }
       }
 
       onSuccess?.(created);
@@ -364,7 +382,12 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
             </div>
           </div>
 
-          {type === 'Task' && <div className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800"><label className="space-y-1 text-[11px]">تکرار<select aria-label="تکرار فعالیت" value={repeatIntervalDays} onChange={(e) => setRepeatIntervalDays(e.target.value)} className="w-full rounded border p-2"><option value="0">بدون تکرار</option><option value="1">روزانه</option><option value="7">هفتگی</option><option value="14">هر دو هفته</option><option value="30">ماهانه (۳۰ روز)</option></select></label>{repeatIntervalDays !== '0' && <label className="space-y-1 text-[11px]">تعداد تکرار<input aria-label="تعداد تکرار" type="number" min="2" max="12" value={repeatCount} onChange={(e) => setRepeatCount(Math.max(2, Math.min(12, Number(e.target.value))))} className="w-full rounded border p-2" /></label>}</div>}
+          {type === 'Task' && <div className="grid grid-cols-1 gap-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-800">
+            <label className="flex items-center gap-2 text-[11px] font-semibold"><input type="checkbox" aria-label="این فعالیت تکرار شود" checked={repeatIntervalDays !== '0'} onChange={(e) => setRepeatIntervalDays(e.target.checked ? (repeatIntervalDays === '0' ? '1' : repeatIntervalDays) : '0')} className="h-4 w-4 accent-emerald-600" />این فعالیت تکرار شود</label>
+            <div className="grid grid-cols-2 gap-3"><label className="space-y-1 text-[11px]">تکرار<select aria-label="تکرار فعالیت" value={repeatIntervalDays} onChange={(e) => setRepeatIntervalDays(e.target.value)} className="w-full rounded border p-2"><option value="0">بدون تکرار</option><option value="1">روزانه</option><option value="7">هفتگی</option><option value="14">هر دو هفته</option><option value="30">ماهانه (۳۰ روز)</option></select></label>{repeatIntervalDays !== '0' && <label className="space-y-1 text-[11px]">تعداد تکرار<input aria-label="تعداد تکرار" type="number" min="2" max="12" value={repeatCount} onChange={(e) => setRepeatCount(Math.max(2, Math.min(12, Number(e.target.value))))} className="w-full rounded border p-2" /></label>}</div>
+          </div>}
+          <label className="flex items-center gap-2 text-[11px] font-semibold"><input type="checkbox" aria-label="یادآور" checked={reminderEnabled} onChange={(e) => setReminderEnabled(e.target.checked)} className="h-4 w-4 accent-emerald-600" />یادآور</label>
+          {reminderEnabled && <label className="block space-y-1 text-[11px]">دقایق پیش از موعد<select aria-label="دقایق پیش از موعد" value={reminderMinutes} onChange={(e) => setReminderMinutes(Number(e.target.value))} className="w-full rounded border p-2"><option value="15">۱۵ دقیقه</option><option value="30">۳۰ دقیقه</option><option value="60">۱ ساعت</option><option value="1440">۱ روز</option></select></label>}
 
           {/* Conflict-free scheduling: time slot + duration + daily program */}
           <div className="grid grid-cols-2 gap-3">

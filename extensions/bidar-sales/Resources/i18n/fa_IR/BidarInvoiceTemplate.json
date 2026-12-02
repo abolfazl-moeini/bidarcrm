@@ -1,0 +1,4 @@
+{
+  "scopeNames": { "BidarInvoiceTemplate": "قالب‌های فاکتور" },
+  "fields": { "name": "نام قالب", "documentType": "نوع سند", "accentColor": "رنگ قالب", "fontFamily": "فونت", "logoUrl": "نشانی لوگو", "sealUrl": "نشانی مهر", "columns": "ستون‌های چاپ" }
+}

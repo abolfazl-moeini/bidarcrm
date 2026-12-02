@@ -29,8 +29,8 @@ services:
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-bidarcrm}
       MYSQL_USER: ${MYSQL_USER:-bidaruser}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-bidarpass}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-bidarroot}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
     volumes:
       - bidarcrmdb:/var/lib/mysql
     healthcheck:
@@ -52,7 +52,7 @@ services:
     environment:
       PMA_HOST: bidarcrmdb
       PMA_USER: ${MYSQL_USER:-bidaruser}
-      PMA_PASSWORD: ${MYSQL_PASSWORD:-bidarpass}
+      PMA_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
 
 volumes:
   bidarcrmdb:

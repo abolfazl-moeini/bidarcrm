@@ -19,6 +19,19 @@ export function toJalaliDateString(isoOrDate: string | Date | null | undefined):
 
 export const formatJalaliDate = toJalaliDateString;
 
+/** Parse a Jalali date entered with Persian/ASCII digits and return an ISO date. */
+export function jalaliDateToIsoDate(value: string): string | null {
+  const ascii = toAsciiDigits(value.trim()).replace(/-/g, '/');
+  const match = ascii.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12 || day < 1 || day > getJalaliMonthLength(year, month)) return null;
+  const [gYear, gMonth, gDay] = jalaliToGregorian(year, month, day);
+  return `${String(gYear).padStart(4, '0')}-${String(gMonth).padStart(2, '0')}-${String(gDay).padStart(2, '0')}`;
+}
+
 /**
  * Formats a date to Jalali Date and Time (e.g. ۱۴۰۴/۰۸/۲۲ ۱۵:۳۰).
  */

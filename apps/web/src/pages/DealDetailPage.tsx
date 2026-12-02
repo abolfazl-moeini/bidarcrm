@@ -186,7 +186,7 @@ export const DealDetailPage: React.FC<DealDetailPageProps> = ({ dealId, onBack }
 
     try {
       let created: Note;
-      const currentUserId = authStore.getState().user?.id || '2b45fd50209e2a898';
+      const currentUserId = authStore.getState().user?.id;
       const assignedUserId = deal?.assignedUserId || currentUserId;
 
       if (type === 'Call') {

@@ -1,5 +1,46 @@
 [
   {
+    "route": "/BidarCurrentUserRoles",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetCurrentUserRoles"
+  },
+  {
+    "route": "/BidarInvoiceTemplate/printSettings",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetInvoicePrintSettings"
+  },
+  {
+    "route": "/BidarInvoiceTemplate/printSettings",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostInvoicePrintSettings"
+  },
+  {
+    "route": "/BidarInvoiceDocument/:id",
+    "method": "delete",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\DeleteInvoiceDocument"
+  },
+  {
+    "route": "/BidarInvoiceDocument/:id/payment-link",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostGenerateInvoicePaymentLink"
+  },
+  {
+    "route": "/BidarContacts/merge",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostMergeContacts"
+  },
+  {
+    "route": "/BidarUserInvitation",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostUserInvitation"
+  },
+  {
+    "route": "/BidarUserInvitation/:id/activate",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostUserInvitationActivation",
+    "noAuth": true
+  },
+  {
     "route": "/BidarDashboard/summary",
     "method": "get",
     "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetDashboardSummary"
@@ -28,5 +69,249 @@
     "route": "/BidarExport/:entityType",
     "method": "get",
     "actionClassName": "Espo\\Modules\\BidarSales\\Api\\BidarExportAction"
+  },
+  {
+    "route": "/BidarLeadCapture",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostLeadCapture",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarImport",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostImport"
+  },
+  {
+    "route": "/BidarImport/preview",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostImportPreview"
+  },
+  {
+    "route": "/BidarSavedFilter",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSavedFilters"
+  },
+  {
+    "route": "/BidarSavedFilter",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostSavedFilter"
+  },
+  {
+    "route": "/BidarWebform",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostWebform"
+  },
+  {
+    "route": "/BidarWebformPublic/:token",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetPublicWebform",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarWebformPublic/:token/submit",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostPublicWebform",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarCurrency",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostCurrency"
+  },
+  {
+    "route": "/BidarCurrency/:id",
+    "method": "put",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PutCurrency"
+  },
+  {
+    "route": "/BidarSurveyAdmin",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSurveyAdminData"
+  },
+  {
+    "route": "/BidarSurvey",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostSurvey"
+  },
+  {
+    "route": "/BidarSurvey/:id",
+    "method": "put",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PutSurvey"
+  },
+  {
+    "route": "/BidarSurveyInvitation",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostSurveyInvitation"
+  },
+  {
+    "route": "/BidarSurvey/:id/results",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSurveyResults"
+  },
+  {
+    "route": "/BidarSurveyPublic/:token",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSurveyInvitation",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarSurveyPublic/:token/response",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostSurveyResponse",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarInvoiceDocument/create",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostInvoiceDocument"
+  },
+  {
+    "route": "/BidarInvoiceDocument/:id/clone",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostCloneInvoice"
+  },
+  {
+    "route": "/BidarInvoiceDocument/:id/convert",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostConvertInvoice"
+  },
+  {
+    "route": "/BidarPaymentInstallment/schedule",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostInstallmentSchedule"
+  },
+  {
+    "route": "/BidarInvoiceDocument/:id/installment-summary",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetInstallmentSummary"
+  },
+  {
+    "route": "/BidarPayment/automation-settings",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetPaymentAutomationSettings"
+  },
+  {
+    "route": "/BidarPayment/automation-settings",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostPaymentAutomationSettings"
+  },
+  {
+    "route": "/BidarPaymentInstallment/:id/payment-link",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostGeneratePaymentLink"
+  },
+  {
+    "route": "/BidarPayment/callback",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetZarinpalCallback",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarOpportunity/:id/movePipeline",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostMoveOpportunityPipeline"
+  },
+  {
+    "route": "/BidarPipelineStage/:id/migrate",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostPipelineStageMigration"
+  },
+  {
+    "route": "/BidarPipeline/:id/reorderStages",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostReorderPipelineStages"
+  },
+  {
+    "route": "/BidarCustomFieldValue/:entityType/:recordId",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetCustomFieldValues"
+  },
+  {
+    "route": "/BidarCustomFieldValue/:entityType/:recordId/save",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostCustomFieldValues"
+  },
+  {
+    "route": "/BidarReservationCalendar",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostReservation"
+  },
+  {
+    "route": "/BidarReservationCalendar/availableSlots",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetReservationSlots"
+  },
+  {
+    "route": "/BidarReservation/settings",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetReservationSettings"
+  },
+  {
+    "route": "/BidarReservation/settings",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostReservationSettings"
+  },
+  {
+    "route": "/BidarReservationPublic/:token/slots",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetPublicReservationSlots",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarReservationPublic/:token/book",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostPublicReservation",
+    "noAuth": true
+  },
+  {
+    "route": "/Contact/:id/reservationLink",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostReservationContactLink"
+  },
+  {
+    "route": "/BidarWooCommerce/settings",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetWooCommerceSettings"
+  },
+  {
+    "route": "/BidarWooCommerce/settings",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostWooCommerceSettings"
+  },
+  {
+    "route": "/BidarWooCommerce/:storeId/order",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostWooCommerceOrder",
+    "noAuth": true
+  },
+  {
+    "route": "/BidarSepidar/settings",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSepidarSettings"
+  },
+  {
+    "route": "/BidarSepidar/settings",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostSepidarSettings"
+  },
+  {
+    "route": "/BidarSepidar/stock/:sku",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetSepidarStock"
+  },
+  {
+    "route": "/BidarExportJob",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetExportJobs"
+  },
+  {
+    "route": "/BidarExportJob",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostExportJob"
+  },
+  {
+    "route": "/BidarExportJob/:id/download",
+    "method": "get",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetExportJobDownload"
   }
 ]

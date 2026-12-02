@@ -146,6 +146,7 @@ class GetDashboardSummary implements Action
             }
             $pipelineId = $request->getQueryParam('pipelineId');
             $assignedUserId = $request->getQueryParam('assignedUserId');
+            $currencyCode = $request->getQueryParam('currencyCode');
             $dateFromRaw = $request->getQueryParam('dateFrom');
             $dateToRaw = $request->getQueryParam('dateTo');
             $jalaliPeriod = $request->getQueryParam('jalaliPeriod');
@@ -188,6 +189,9 @@ class GetDashboardSummary implements Action
             if (!empty($assignedUserId)) {
                 $oppWhere['assignedUserId'] = $assignedUserId;
             }
+            if (!empty($currencyCode)) {
+                $oppWhere['currencyCode'] = strtoupper(trim((string) $currencyCode));
+            }
             if (!empty($dateFrom)) {
                 $oppWhere['createdAt>='] = $dateFrom;
             }
@@ -219,6 +223,7 @@ class GetDashboardSummary implements Action
             }
 
             foreach ($dealCollection as $opp) {
+                if ($selectBuilderFactory === null && method_exists($acl, 'checkEntityRead') && !$acl->checkEntityRead($opp)) continue;
                 $teamIds = method_exists($opp, 'getLinkMultipleIdList')
                     ? $opp->getLinkMultipleIdList('teams')
                     : (is_array($opp->get('teamsIds')) ? $opp->get('teamsIds') : []);
@@ -237,7 +242,37 @@ class GetDashboardSummary implements Action
                     'assignedUserName' => (string) ($opp->get('assignedUserName') ?? ''),
                     'teamIds' => $teamIds,
                     'source' => (string) ($opp->get('source') ?? $opp->get('leadSource') ?? ''),
+                    'stageName' => (string) ($opp->get('pipelineStageName') ?? $opp->get('stage') ?? ''),
                 ];
+            }
+
+            // Attach real product labels and line amounts for the product loss-analysis axis.
+            // A missing optional module/repository leaves deals correctly grouped as "بدون محصول".
+            try {
+                $dealIds = array_values(array_filter(array_map(static fn (array $deal): string => (string) ($deal['id'] ?? ''), $deals)));
+                if ($dealIds !== []) {
+                    $dealItems = $this->entityManager->getRDBRepository('BidarDealItem')->where(['opportunityId' => $dealIds])->find();
+                    $productsByDeal = [];
+                    foreach ($dealItems as $item) {
+                        if (method_exists($acl, 'checkEntityRead') && !$acl->checkEntityRead($item)) continue;
+                        $dealId = (string) ($item->get('opportunityId') ?? '');
+                        $productId = (string) ($item->get('productId') ?? '');
+                        $name = trim((string) ($item->get('productName') ?? $item->get('name') ?? $productId));
+                        if ($dealId === '' || $name === '') continue;
+                        $productsByDeal[$dealId]['productNames'][] = $name;
+                        $productsByDeal[$dealId]['productAmounts'][$name] = ($productsByDeal[$dealId]['productAmounts'][$name] ?? 0.0) + (float) ($item->get('lineTotal') ?? 0);
+                    }
+                    foreach ($deals as &$deal) {
+                        $products = $productsByDeal[(string) ($deal['id'] ?? '')] ?? null;
+                        if ($products !== null) {
+                            $deal['productNames'] = array_values(array_unique($products['productNames']));
+                            $deal['productAmounts'] = $products['productAmounts'];
+                        }
+                    }
+                    unset($deal);
+                }
+            } catch (\Throwable) {
+                // Product analytics remain available with the unassigned-product bucket.
             }
 
             $nowStr = (new DateTimeImmutable('now'))->format('Y-m-d H:i:s');
@@ -279,6 +314,7 @@ class GetDashboardSummary implements Action
 
             $now = new DateTimeImmutable('now');
             foreach ($taskCollection as $task) {
+                if ($selectBuilderFactory === null && method_exists($acl, 'checkEntityRead') && !$acl->checkEntityRead($task)) continue;
                 $dateEnd = $task->get('dateEnd') ?? $task->get('dateDue');
                 $isOverdue = true;
                 if ($dateEnd) {
@@ -292,9 +328,36 @@ class GetDashboardSummary implements Action
                 $activities[] = [
                     'status' => $task->get('status'),
                     'isOverdue' => $isOverdue,
+                    'dateStart' => (string) ($task->get('dateStart') ?? ''),
                     'assignedUserId' => (string) ($task->get('assignedUserId') ?? ''),
                     'teamIds' => $taskTeamIds,
+                    'type' => 'Task',
                 ];
+            }
+
+            // Completed tasks feed the activity count and working-hour analytics.
+            if (method_exists($acl, 'checkScope') && $acl->checkScope('Task', 'read')) {
+                $completedWhere = ['status' => 'Completed'];
+                if (!empty($assignedUserId)) $completedWhere['assignedUserId'] = $assignedUserId;
+                if (!empty($dateFrom)) $completedWhere['dateStart>='] = $dateFrom;
+                if (!empty($dateTo)) $completedWhere['dateStart<='] = $dateTo;
+                $completedRepo = $this->entityManager->getRDBRepository('Task');
+                if ($selectBuilderFactory !== null) {
+                    $completedQuery = $selectBuilderFactory->create()->from('Task')->withStrictAccessControl()->build();
+                    $completedCollection = $completedRepo->clone($completedQuery)->where($completedWhere)->find();
+                } else {
+                    if ($user !== null && !$user->isAdmin()) {
+                        $level = method_exists($acl, 'getLevel') ? $acl->getLevel('Task', 'read') : (method_exists($acl, 'getPermissionLevel') ? $acl->getPermissionLevel('Task') : 'all');
+                        if ($level === 'own' && empty($completedWhere['assignedUserId'])) $completedWhere['assignedUserId'] = $user->getId();
+                        elseif ($level === 'no') $completedCollection = [];
+                    }
+                    if (!isset($completedCollection)) $completedCollection = $completedRepo->where($completedWhere)->find();
+                }
+                foreach ($completedCollection as $task) {
+                    if ($selectBuilderFactory === null && method_exists($acl, 'checkEntityRead') && !$acl->checkEntityRead($task)) continue;
+                    $taskTeamIds = method_exists($task, 'getLinkMultipleIdList') ? $task->getLinkMultipleIdList('teams') : (is_array($task->get('teamsIds')) ? $task->get('teamsIds') : []);
+                    $activities[] = ['status' => 'Completed', 'isOverdue' => false, 'dateStart' => (string) ($task->get('dateStart') ?? ''), 'assignedUserId' => (string) ($task->get('assignedUserId') ?? ''), 'teamIds' => $taskTeamIds, 'type' => 'Task'];
+                }
             }
 
             // Load Held Call & Meeting activities for activitiesHeld goals (never counted as overdue)
@@ -307,14 +370,22 @@ class GetDashboardSummary implements Action
                     if (!empty($assignedUserId)) {
                         $actWhere['assignedUserId'] = $assignedUserId;
                     }
+                    if (!empty($dateFrom)) $actWhere['dateStart>='] = $dateFrom;
+                    if (!empty($dateTo)) $actWhere['dateStart<='] = $dateTo;
                     $actRepo = $this->entityManager->getRDBRepository($actType);
                     if ($selectBuilderFactory !== null) {
                         $actQuery = $selectBuilderFactory->create()->from($actType)->withStrictAccessControl()->build();
                         $actCollection = $actRepo->clone($actQuery)->where($actWhere)->find();
                     } else {
-                        $actCollection = $actRepo->where($actWhere)->find();
+                        if ($user !== null && !$user->isAdmin()) {
+                            $level = method_exists($acl, 'getLevel') ? $acl->getLevel($actType, 'read') : (method_exists($acl, 'getPermissionLevel') ? $acl->getPermissionLevel($actType) : 'all');
+                            if ($level === 'own' && empty($actWhere['assignedUserId'])) $actWhere['assignedUserId'] = $user->getId();
+                            elseif ($level === 'no') $actWhere = [];
+                        }
+                        $actCollection = $actWhere === [] ? [] : $actRepo->where($actWhere)->find();
                     }
                     foreach ($actCollection as $act) {
+                        if ($selectBuilderFactory === null && method_exists($acl, 'checkEntityRead') && !$acl->checkEntityRead($act)) continue;
                         $actTeamIds = method_exists($act, 'getLinkMultipleIdList')
                             ? $act->getLinkMultipleIdList('teams')
                             : (is_array($act->get('teamsIds')) ? $act->get('teamsIds') : []);
@@ -324,6 +395,7 @@ class GetDashboardSummary implements Action
                             'dateStart' => (string) ($act->get('dateStart') ?? $act->get('createdAt') ?? ''),
                             'assignedUserId' => (string) ($act->get('assignedUserId') ?? ''),
                             'teamIds' => $actTeamIds,
+                            'type' => $actType,
                         ];
                     }
                 } catch (\Throwable) {
@@ -408,6 +480,9 @@ class GetDashboardSummary implements Action
             }
         }
 
+        $teamId = $request->getQueryParam('teamId');
+        $deals = $this->service->filterDealsByTeam($deals, is_string($teamId) ? $teamId : null);
+        $activities = $this->service->filterActivitiesByTeam($activities, is_string($teamId) ? $teamId : null);
         $result = $this->service->calculateSummary($deals, $activities, $stages, $goalData);
 
         return ResponseComposer::json($result);

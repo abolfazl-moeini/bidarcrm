@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarPaymentTransaction": "تراکنش پرداخت" },
+  "fields": { "name": "عنوان", "authority": "شناسه درگاه", "amount": "مبلغ", "status": "وضعیت", "referenceId": "شناسه پیگیری", "paymentUrl": "لینک پرداخت", "invoiceDocument": "فاکتور", "installment": "قسط", "opportunity": "معامله" },
+  "options": { "status": { "Pending": "در انتظار پرداخت", "Paid": "پرداخت‌شده", "Failed": "ناموفق" } }
+}

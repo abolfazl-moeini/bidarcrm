@@ -15,7 +15,10 @@
     "test:all": "npm run test:unit && npm --prefix apps/web run test:ci && npm --prefix packages/e2e run test:all",
     "build:web": "npm --prefix apps/web run build",
     "build:release": "bash scripts/build-release.sh",
-    "dev:setup": "bash scripts/dev-setup.sh"
+    "dev:setup": "bash scripts/dev-setup.sh",
+    "demo": "bash scripts/demo-up.sh --open",
+    "demo:reset": "bash scripts/demo-up.sh --reset --open",
+    "demo:verify": "bash scripts/demo-up.sh --verify"
   },
   "keywords": [
     "bidarcrm",

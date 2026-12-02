@@ -227,6 +227,50 @@ class BidarExportActionTest extends TestCase
         $this->assertStringContainsString('شرکت آلفا', $body);
     }
 
+    public function testContactExportCanIncludeAclFilteredActivitiesAndNotes(): void
+    {
+        $contact = $this->createEntityMock(['name' => 'مخاطب نمونه', 'createdAt' => '2026-11-30 10:00:00'], 'contact-1');
+        $acl = $this->createMock(Acl::class);
+        $acl->method('checkScope')->willReturn(true);
+        $acl->method('checkEntityRead')->willReturn(true);
+        $acl->method('getScopeForbiddenFieldList')->willReturn([]);
+
+        $selectBuilder = $this->createMock(SelectBuilder::class);
+        $selectBuilder->method('from')->with('Contact')->willReturnSelf();
+        $selectBuilder->method('withStrictAccessControl')->willReturnSelf();
+        $selectBuilder->method('build')->willReturn($this->createMock(Select::class));
+        $factory = $this->createMock(SelectBuilderFactory::class);
+        $factory->method('create')->willReturn($selectBuilder);
+        $contactQuery = $this->createMock(RDBSelectBuilder::class);
+        $contactQuery->method('limit')->willReturnSelf();
+        $contactQuery->method('where')->willReturnSelf();
+        $contactQuery->method('sth')->willReturnSelf();
+        $contactQuery->method('find')->willReturn(new EntityCollection([$contact]));
+        $contactRepo = $this->createMock(RDBRepository::class);
+        $contactRepo->method('clone')->willReturn($contactQuery);
+
+        $emptyQuery = $this->createMock(RDBSelectBuilder::class);
+        $emptyQuery->method('where')->willReturnSelf();
+        $emptyQuery->method('find')->willReturn(new EntityCollection([]));
+        $taskRepo = $this->createMock(RDBRepository::class);
+        $taskRepo->method('where')->willReturn($emptyQuery);
+        $noteRepo = $this->createMock(RDBRepository::class);
+        $noteRepo->method('where')->willReturn($emptyQuery);
+        $em = $this->createMock(EntityManager::class);
+        $em->method('getRDBRepository')->willReturnMap([['Contact', $contactRepo], ['Task', $taskRepo], ['Note', $noteRepo]]);
+        $user = $this->createMock(User::class);
+        $user->method('isSystem')->willReturn(false);
+
+        $request = $this->createMock(Request::class);
+        $request->method('getRouteParam')->with('entityType')->willReturn('Contact');
+        $request->method('getQueryParam')->willReturnCallback(static fn (string $name) => $name === 'includeActivitiesAndNotes' ? '1' : null);
+
+        $response = (new BidarExportAction($em, $acl, $factory, $user))->process($request);
+
+        self::assertStringContainsString('فعالیت‌های مرتبط', (string) $response->getBody());
+        self::assertStringContainsString('یادداشت‌های مرتبط', (string) $response->getBody());
+    }
+
     public function testExportFiltersForbiddenFieldsAndLinkNameColumns(): void
     {
         $acl = $this->createMock(Acl::class);
@@ -348,6 +392,32 @@ class BidarExportActionTest extends TestCase
         [$headersTask, $rowsTask] = $action->mapEntitiesToCsvData('Task', [$task]);
         $this->assertSame('موضوع', $headersTask[0]);
         $this->assertSame('پیگیری قرارداد', $rowsTask[0][0]);
+    }
+
+    public function testExportCenterCoversProductsCareCardsAndNotes(): void
+    {
+        self::assertContains('BidarProduct', BidarExportAction::ALLOWED_ENTITIES);
+        self::assertContains('BidarCareCard', BidarExportAction::ALLOWED_ENTITIES);
+        self::assertContains('Note', BidarExportAction::ALLOWED_ENTITIES);
+
+        $action = new BidarExportAction();
+        [$productHeaders, $productRows] = $action->mapEntitiesToCsvData('BidarProduct', [
+            $this->createEntityMock(['name' => 'پشتیبانی', 'sku' => 'SUP-1', 'unitPrice' => 125000, 'category' => 'خدمات', 'isActive' => true]),
+        ], []);
+        self::assertSame(['نام محصول', 'کد محصول', 'قیمت واحد', 'دسته‌بندی', 'فعال'], $productHeaders);
+        self::assertSame(['پشتیبانی', 'SUP-1', 125000, 'خدمات', true], $productRows[0]);
+
+        [$cardHeaders, $cardRows] = $action->mapEntitiesToCsvData('BidarCareCard', [
+            $this->createEntityMock(['name' => 'پیگیری نصب', 'cardType' => 'Activity', 'status' => 'New', 'priority' => 'High', 'description' => 'تماس با مشتری', 'dateEnd' => '2026-12-01', 'assignedUserName' => 'کارشناس']),
+        ], []);
+        self::assertSame(['عنوان کارت', 'نوع', 'وضعیت', 'اولویت', 'شرح', 'مهلت', 'مسئول'], $cardHeaders);
+        self::assertSame('پیگیری نصب', $cardRows[0][0]);
+
+        [$noteHeaders, $noteRows] = $action->mapEntitiesToCsvData('Note', [
+            $this->createEntityMock(['post' => 'تماس پیگیری', 'parentType' => 'Opportunity', 'parentName' => 'فروش سازمانی', 'createdByName' => 'مدیر', 'createdAt' => '2026-11-30 10:00:00']),
+        ], []);
+        self::assertSame(['متن یادداشت', 'نوع والد', 'نام والد', 'نویسنده', 'تاریخ ایجاد'], $noteHeaders);
+        self::assertSame('تماس پیگیری', $noteRows[0][0]);
     }
 
     public function testMapEntitiesToCsvDataFiltersForbiddenFieldsAndNeutralizesFormulas(): void

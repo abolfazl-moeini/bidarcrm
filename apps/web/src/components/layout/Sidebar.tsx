@@ -9,9 +9,12 @@ import React, { useState } from 'react';
 import {
   LayoutDashboard,
   Columns3,
+  ClipboardList,
+  StickyNote,
   Users,
   Building2,
   CalendarCheck,
+  CalendarPlus,
   Target,
   BarChart3,
   Settings,
@@ -50,6 +53,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/leads',
     icon: Target,
   },
+  { id: 'cards', label: 'کارت‌های پیگیری', href: '/cards', icon: ClipboardList },
+  { id: 'notes', label: 'یادداشت‌ها', href: '/notes', icon: StickyNote },
   {
     id: 'contacts',
     label: 'مخاطبان',
@@ -68,6 +73,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/activities',
     icon: CalendarCheck,
   },
+  { id: 'reservations', label: 'رزرو و نوبت‌دهی', href: '/reservations', icon: CalendarPlus },
   {
     id: 'reports',
     label: 'گزارش‌ها',

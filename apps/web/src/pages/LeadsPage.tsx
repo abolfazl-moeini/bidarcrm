@@ -70,7 +70,10 @@ export interface LeadsPageProps {
 
 export const LeadsPage: React.FC<LeadsPageProps> = ({ onNavigate, onSelectDeal: _onSelectDeal }) => {
   const queryClient = useQueryClient();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('search') || '';
+  });
   const [selectedStatus, setSelectedStatus] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);

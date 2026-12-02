@@ -77,7 +77,7 @@ describe('DealDetailPage - 360 Degree Deal Detail & Stream Timeline', () => {
     });
 
     // Check Toman amount formatted
-    expect(screen.getByText(/۱۲۰,۰۰۰,۰۰۰ تومان/)).toBeInTheDocument();
+    expect(screen.getAllByText(/۱۲۰,۰۰۰,۰۰۰ تومان/).length).toBeGreaterThan(0);
 
     // Check contact & account info
     expect(screen.getByText('هلدینگ پارس رایانه')).toBeInTheDocument();
@@ -165,12 +165,24 @@ describe('DealDetailPage - 360 Degree Deal Detail & Stream Timeline', () => {
     });
 
     // Assert input field cleared
-    expect(textarea).toHaveValue('');
+    await waitFor(() => expect(textarea).toHaveValue(''));
 
     // Assert new note appears in timeline
     await waitFor(() => {
       expect(screen.getByText('تفاهم‌نامه اولیه به امضای طرفین رسید.')).toBeInTheDocument();
     });
+  });
+
+  it('loads the linked contact discount and passes it into the invoice panel', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/Opportunity/deal-discount') return { ...mockDeal, contactId: 'contact-discount' };
+      if (url === '/Contact/contact-discount') return { id: 'contact-discount', customerDiscountPercent: 10 };
+      if (url.includes('/Note') || url.includes('/stream')) return { list: [], total: 0 };
+      if (url.includes('BidarDealItem') || url.includes('BidarInvoiceDocument') || url.includes('BidarPaymentTransaction')) return { list: [], total: 0 };
+      return { list: [] };
+    });
+    renderWithClient(<DealDetailPage dealId="deal-discount" />);
+    expect(await screen.findByText(/تخفیف مشتری: ۱۰٪/)).toBeInTheDocument();
   });
 
   it('marks deal as won, updates stage status, and sends PATCH request to backend', async () => {

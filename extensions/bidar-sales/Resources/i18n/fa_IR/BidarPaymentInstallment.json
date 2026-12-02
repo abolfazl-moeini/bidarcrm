@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarPaymentInstallment": "قسط پرداخت" },
+  "fields": { "name": "عنوان", "amount": "مبلغ قسط", "dueDate": "سررسید", "status": "وضعیت", "paymentUrl": "لینک پرداخت", "paidAt": "تاریخ پرداخت", "opportunity": "معامله", "invoiceDocument": "فاکتور" },
+  "options": { "status": { "Pending": "در انتظار پرداخت", "Paid": "پرداخت شده", "Overdue": "معوق", "Cancelled": "لغو شده" } }
+}

@@ -33,9 +33,10 @@ import { ActivityItemRow } from '../features/activities/components/ActivityItemR
 import { JalaliCalendarView } from '../features/activities/components/JalaliCalendarView';
 import { ActivityCreateModal } from '../features/activities/components/ActivityCreateModal';
 import { TaskKanbanBoard } from '../features/activities/components/TaskKanbanBoard';
+import { WeeklyActivityView } from '../features/activities/components/WeeklyActivityView';
 
 export type ActivityFilterTab = 'all' | 'today' | 'overdue' | 'tomorrow';
-export type ActivityViewMode = 'list' | 'calendar' | 'kanban';
+export type ActivityViewMode = 'list' | 'calendar' | 'week' | 'kanban';
 
 export type UnifiedActivity = Task & {
   type?: 'Task' | 'Call' | 'Meeting';
@@ -57,6 +58,10 @@ export const ActivitiesPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<ActivityViewMode>('list');
   const [filterTab, setFilterTab] = useState<ActivityFilterTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
+  const [dateFromFilter, setDateFromFilter] = useState('');
+  const [dateToFilter, setDateToFilter] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalInitialData, setModalInitialData] = useState<Partial<UnifiedActivity> | undefined>(
     undefined
@@ -218,6 +223,13 @@ export const ActivitiesPage: React.FC = () => {
   const filteredActivities = useMemo(() => {
     let result = [...localActivities];
 
+    if (typeFilter) result = result.filter((activity) => (activity._endpoint || activity.type || 'Task') === typeFilter);
+    if (assigneeFilter) result = result.filter((activity) => activity.assignedUserId === assigneeFilter);
+    if (dateFromFilter || dateToFilter) result = result.filter((activity) => {
+      const day = (activity.dateEnd || activity.dateDue || activity.dateStart || '').slice(0, 10);
+      return Boolean(day && (!dateFromFilter || day >= dateFromFilter) && (!dateToFilter || day <= dateToFilter));
+    });
+
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       result = result.filter(
@@ -261,7 +273,9 @@ export const ActivitiesPage: React.FC = () => {
     }
 
     return result;
-  }, [localActivities, filterTab, searchQuery]);
+  }, [localActivities, filterTab, searchQuery, typeFilter, assigneeFilter, dateFromFilter, dateToFilter]);
+
+  const assignees = Array.from(new Map(localActivities.filter((activity) => activity.assignedUserId).map((activity) => [activity.assignedUserId!, activity.assignedUserName || activity.assignedUserId!])).entries());
 
   return (
     <div className="space-y-4 sm:space-y-5 flex flex-col h-full" dir="rtl">
@@ -314,6 +328,7 @@ export const ActivitiesPage: React.FC = () => {
               <CalendarIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span>تقویم شمسی</span>
             </button>
+            <button type="button" onClick={() => setViewMode('week')} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition cursor-pointer font-semibold ${viewMode === 'week' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'}`}>هفته ساعتی</button>
             <button
               type="button"
               onClick={() => setViewMode('kanban')}
@@ -444,6 +459,14 @@ export const ActivitiesPage: React.FC = () => {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-white p-3 text-xs dark:bg-slate-900" aria-label="فیلترهای فعالیت">
+        <label className="flex items-center gap-1">نوع<select aria-label="فیلتر نوع فعالیت" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} className="rounded border p-1.5"><option value="">همه انواع</option><option value="Task">کار</option><option value="Call">تماس</option><option value="Meeting">جلسه</option></select></label>
+        <label className="flex items-center gap-1">مسئول<select aria-label="فیلتر مسئول فعالیت" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} className="rounded border p-1.5"><option value="">همه مسئولان</option>{assignees.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label className="flex items-center gap-1">از تاریخ<input aria-label="فعالیت از تاریخ" type="date" value={dateFromFilter} onChange={(event) => setDateFromFilter(event.target.value)} className="rounded border p-1.5" /></label>
+        <label className="flex items-center gap-1">تا تاریخ<input aria-label="فعالیت تا تاریخ" type="date" value={dateToFilter} onChange={(event) => setDateToFilter(event.target.value)} className="rounded border p-1.5" /></label>
+        {(typeFilter || assigneeFilter || dateFromFilter || dateToFilter) && <button type="button" onClick={() => { setTypeFilter(''); setAssigneeFilter(''); setDateFromFilter(''); setDateToFilter(''); }} className="rounded border px-2 py-1.5">حذف فیلترها</button>}
+      </div>
+
       {/* Main Content Area based on View Mode */}
       {viewMode === 'list' && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex-1">
@@ -479,6 +502,8 @@ export const ActivitiesPage: React.FC = () => {
           />
         </div>
       )}
+
+      {viewMode === 'week' && <div className="flex-1"><WeeklyActivityView activities={filteredActivities} onSelectActivity={(activity) => { setModalInitialData(activity); setIsModalOpen(true); }} /></div>}
 
       {viewMode === 'kanban' && (
         <div className="flex-1">

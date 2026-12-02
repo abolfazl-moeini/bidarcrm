@@ -31,6 +31,8 @@ logs/
 
 # AI Driver logs
 .ai-driver/
+.workbuddy-ai/
 
 # Lydian E2E evidence bundles
 packages/lydian-e2e/evidence/
+packages/lydian-e2e/node_modules

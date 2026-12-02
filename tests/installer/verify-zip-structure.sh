@@ -94,6 +94,12 @@ FORBIDDEN_PATTERNS=(
     "(^|/)\.env(\.|$)"
     "\.log$"
     "^data/config\.php$"
+    "^data/config-internal\.php$"
+    "^data/state\.php$"
+    "^data/cache/"
+    "^data/upload/"
+    "^data/tmp/"
+    "^logs/"
     "^custom/Espo/Modules/[^/]+/tests(/|$)"
     "^custom/Espo/Modules/[^/]+/src(/|$)"
 )

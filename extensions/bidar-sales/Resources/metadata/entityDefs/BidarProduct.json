@@ -1,5 +1,6 @@
 {
   "fields": {
+    "bidarCustomFieldValues": { "type": "jsonArray", "default": [] },
     "name": {
       "type": "varchar",
       "required": true
@@ -11,6 +12,7 @@
     "unitPrice": {
       "type": "currency"
     },
+    "currencyCode": { "type": "varchar", "maxLength": 3 },
     "category": {
       "type": "varchar",
       "maxLength": 64

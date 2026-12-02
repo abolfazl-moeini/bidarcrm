@@ -1,0 +1,22 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 120 },
+    "publicToken": { "type": "varchar", "required": true, "maxLength": 64 },
+    "status": { "type": "enum", "options": ["Draft", "Active", "Archived"], "default": "Draft", "required": true },
+    "outputEntity": { "type": "enum", "options": ["Lead", "Contact", "Opportunity", "BidarCareCard"], "required": true, "default": "Lead" },
+    "titlePrefix": { "type": "varchar", "maxLength": 80 },
+    "pipelineId": { "type": "varchar", "maxLength": 24 },
+    "pipelineStageId": { "type": "varchar", "maxLength": 24 },
+    "leadSourceId": { "type": "varchar", "maxLength": 24 },
+    "fieldDefinitions": { "type": "jsonArray", "default": [] },
+    "requiredFields": { "type": "jsonArray", "default": [] },
+    "assigneeIds": { "type": "jsonArray", "default": [] },
+    "lastAssignedUserId": { "type": "varchar", "maxLength": 24 },
+    "introText": { "type": "text" },
+    "thankYouMessage": { "type": "text" },
+    "redirectUrl": { "type": "url" },
+    "submissionCount": { "type": "int", "default": 0, "readOnly": true }
+  },
+  "indexes": { "publicToken": { "columns": ["publicToken"], "unique": true } },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

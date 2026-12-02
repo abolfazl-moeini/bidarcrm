@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 80 },
+    "code": { "type": "varchar", "required": true, "maxLength": 3, "pattern": "^[A-Z]{3}$" },
+    "exchangeRate": { "type": "float", "required": true, "min": 0.0000001 },
+    "precision": { "type": "int", "required": true, "min": 0, "max": 7, "default": 0 },
+    "isBase": { "type": "bool", "default": false },
+    "isActive": { "type": "bool", "default": true }
+  },
+  "indexes": { "code": { "columns": ["code"], "unique": true } },
+  "collection": { "orderBy": "code", "order": "asc" }
+}

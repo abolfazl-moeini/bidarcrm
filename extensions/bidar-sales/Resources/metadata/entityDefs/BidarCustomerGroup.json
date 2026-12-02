@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 100 },
+    "color": { "type": "varchar", "maxLength": 20 },
+    "isActive": { "type": "bool", "default": true },
+    "parent": { "type": "link" }
+  },
+  "links": {
+    "parent": { "type": "belongsTo", "entity": "BidarCustomerGroup" },
+    "children": { "type": "hasMany", "entity": "BidarCustomerGroup", "foreign": "parent" }
+  },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

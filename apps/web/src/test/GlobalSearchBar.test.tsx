@@ -12,7 +12,7 @@ describe('GlobalSearchBar (A1, B3, B5)', () => {
     vi.restoreAllMocks();
   });
 
-  it('supports keyboard navigation, Escape close, and navigates to /contacts?id=...&search=...', async () => {
+  it('supports keyboard navigation, Escape close, and navigates to the contact profile', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       list: [
         {
@@ -41,8 +41,7 @@ describe('GlobalSearchBar (A1, B3, B5)', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onNavigate).toHaveBeenCalledWith(expect.stringContaining('/contacts?id=c-1'));
-    expect(onNavigate).toHaveBeenCalledWith(expect.stringContaining('search='));
+    expect(onNavigate).toHaveBeenCalledWith('/contacts/c-1');
   });
 
   it('closes cleanly on Escape, blurs trigger input, and does not re-open modal due to focus bounce', async () => {

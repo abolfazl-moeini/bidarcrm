@@ -30,6 +30,10 @@ class KavenegarSenderTest extends TestCase
             'Espo\\Modules\\BidarIran\\Sms\\KavenegarSender',
             $providers['Kavenegar']['senderClassName'] ?? null
         );
+        $this->assertSame(
+            'Espo\\Modules\\BidarIran\\Sms\\MedianaSender',
+            $providers['Mediana']['senderClassName'] ?? null
+        );
     }
 
     public function testKavenegarSenderImplementsEspoSmsSenderInterface(): void
@@ -94,6 +98,30 @@ class KavenegarSenderTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('API key is not configured');
         $sender->sendDirect('09123456789', 'تست');
+    }
+
+    public function testSenderUsesDefaultConfiguredSmsLine(): void
+    {
+        $calls = [];
+        $line = $this->createMock(\Espo\ORM\Entity::class);
+        $line->method('get')->willReturnCallback(static fn (string $field) => match ($field) { 'apiKey' => 'line-secret', default => null });
+        $line->method('has')->with('senderLine')->willReturn(false);
+        $query = $this->createMock(\Espo\ORM\Repository\RDBSelectBuilder::class);
+        $query->expects(self::once())->method('findOne')->willReturn($line);
+        $repo = $this->createMock(\Espo\ORM\Repository\RDBRepository::class);
+        $repo->expects(self::once())->method('where')->with(['isDefault' => true, 'provider' => 'Kavenegar'])->willReturn($query);
+        $em = $this->createMock(\Espo\ORM\EntityManager::class);
+        $em->method('getRDBRepository')->with('BidarSmsLine')->willReturn($repo);
+        $em->expects(self::never())->method('getEntityById');
+        $sender = new KavenegarSender(null, null, static function (string $url, array $params) use (&$calls): array {
+            $calls[] = $url;
+            return ['status' => 200, 'body' => '{"return":{"status":200}}'];
+        }, null, $em);
+
+        $sender->sendDirect('09123456789', 'message');
+
+        self::assertCount(1, $calls);
+        self::assertStringContainsString('line-secret', $calls[0]);
     }
 
     public function testKavenegarSenderThrowsOnApiErrorCodeInBody(): void

@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarCareCard": "کارت‌های پیگیری" },
+  "fields": { "name": "عنوان", "cardType": "نوع کارت", "status": "وضعیت", "priority": "اولویت", "description": "شرح", "dateEnd": "سررسید", "assignedUser": "مسئول", "contact": "شخص", "account": "شرکت", "opportunity": "معامله" },
+  "options": { "cardType": { "Activity": "فعالیت‌محور", "Kanban": "کانبان", "Ticket": "تیکت" }, "status": { "New": "جدید", "InProgress": "در حال انجام", "Waiting": "در انتظار", "Closed": "بسته" }, "priority": { "Low": "کم", "Normal": "معمولی", "High": "زیاد", "Urgent": "فوری" } }
+}

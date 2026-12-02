@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarSmsApproval": "تأیید پیامک گروهی" },
+  "fields": { "message": "متن پیام", "recipientsJson": "گیرندگان", "recipientCount": "تعداد گیرندگان", "requestedById": "درخواست‌کننده", "status": "وضعیت", "reviewedById": "بررسی‌کننده", "reviewNote": "یادداشت بررسی", "sentCount": "ارسال‌شده", "failedCount": "ناموفق" },
+  "options": { "status": { "pending": "در انتظار بررسی", "approved": "تأییدشده", "rejected": "ردشده", "failed": "خطا در ارسال" } }
+}

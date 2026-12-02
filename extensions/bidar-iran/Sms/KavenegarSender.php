@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Espo\Modules\BidarIran\Sms;
 
 use Closure;
-use Espo\Core\Sms\Sender;
 use Espo\Core\Sms\Sms;
 use Espo\Modules\BidarIran\Support\IranPhoneNormalizer;
 use Espo\ORM\EntityManager;
 use RuntimeException;
 
-class KavenegarSender implements Sender
+class KavenegarSender implements DirectSmsSender
 {
     private string $apiKey;
     private ?string $senderLine;
@@ -24,11 +23,24 @@ class KavenegarSender implements Sender
     public function __construct(?string $apiKey = null, ?string $senderLine = null, ?Closure $httpClient = null, ?IranPhoneNormalizer $normalizer = null, ?EntityManager $entityManager = null)
     {
         if (($apiKey === null || $apiKey === '') && $entityManager !== null) {
-            $integration = $entityManager->getEntityById('Integration', 'Kavenegar');
-            if ($integration !== null) {
-                $this->enabled = $integration->get('enabled') !== false;
-                $apiKey = (string) ($integration->get('apiKey') ?? '');
-                $senderLine = $senderLine ?? ($integration->has('senderLine') ? (string) $integration->get('senderLine') : null);
+            try {
+                $defaultLine = $entityManager->getRDBRepository('BidarSmsLine')
+                    ->where(['isDefault' => true, 'provider' => 'Kavenegar'])
+                    ->findOne();
+                if ($defaultLine !== null) {
+                    $apiKey = (string) ($defaultLine->get('apiKey') ?? '');
+                    $senderLine = $senderLine ?? ($defaultLine->has('senderLine') ? (string) $defaultLine->get('senderLine') : null);
+                }
+            } catch (\Throwable) {
+                // Older installations may not have created the new line entity yet.
+            }
+            if ($apiKey === null || $apiKey === '') {
+                $integration = $entityManager->getEntityById('Integration', 'Kavenegar');
+                if ($integration !== null) {
+                    $this->enabled = $integration->get('enabled') !== false;
+                    $apiKey = (string) ($integration->get('apiKey') ?? '');
+                    $senderLine = $senderLine ?? ($integration->has('senderLine') ? (string) $integration->get('senderLine') : null);
+                }
             }
         }
         if (!$this->enabled) $apiKey = '';

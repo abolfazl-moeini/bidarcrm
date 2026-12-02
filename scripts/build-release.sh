@@ -193,17 +193,7 @@ for mod_slug in bidar-sales bidar-iran bidar-brand bidar-theme; do
         rm -rf "${target_mod}/tests" "${target_mod}/src"
         find "${target_mod}" -type f \( -name '*.test.*' -o -name 'phpunit.xml*' \) -delete
     else
-        # Placeholder module if not yet created
-        cat <<EOF > "${target_mod}/manifest.json"
-{
-  "name": "${target_name}",
-  "version": "${APP_VERSION}",
-  "acceptableVersions": [">=10.1.0"],
-  "php": [">=8.3"]
-}
-EOF
-        mkdir -p "${target_mod}/Resources"
-        echo '{"order": 50}' > "${target_mod}/Resources/module.json"
+        die "Required extension directory is missing: ${src_mod}"
     fi
     echo "  [OK] Bundled ${target_name} -> custom/Espo/Modules/${target_name}"
 done
@@ -380,18 +370,22 @@ cp -a "${WEB_DIR}/dist/." "${APP_TARGET}/"
 
 # 6. Apply Same-Origin Routing Templates
 echo "==> Applying Apache Same-Origin routing templates..."
-if [[ -f "${ROOT_DIR}/deploy/htaccess.template" ]]; then
-    cp "${ROOT_DIR}/deploy/htaccess.template" "${BUILD_DIR}/.htaccess"
-fi
-if [[ -f "${ROOT_DIR}/deploy/public-htaccess.template" ]]; then
-    cp "${ROOT_DIR}/deploy/public-htaccess.template" "${BUILD_DIR}/public/.htaccess"
-fi
+[[ -f "${ROOT_DIR}/deploy/htaccess.template" ]] || die "Missing deploy/htaccess.template"
+[[ -f "${ROOT_DIR}/deploy/public-htaccess.template" ]] || die "Missing deploy/public-htaccess.template"
+cp "${ROOT_DIR}/deploy/htaccess.template" "${BUILD_DIR}/.htaccess"
+cp "${ROOT_DIR}/deploy/public-htaccess.template" "${BUILD_DIR}/public/.htaccess"
+[[ -f "${BUILD_DIR}/.htaccess" && -f "${BUILD_DIR}/public/.htaccess" ]] || die "Failed to apply routing templates"
 
 # 7. Apply White-Label Branding
 echo "==> Applying White-Label branding from config/brand.config.json..."
 php "${ROOT_DIR}/scripts/apply-whitelabel.php" \
     --target="${BUILD_DIR}" \
     --brand="${ROOT_DIR}/config/brand.config.json"
+
+# 7b. Remove runtime state and secrets so they can never leak into a release.
+echo "==> Purging runtime state and credentials from the staging tree..."
+rm -f "${BUILD_DIR}/data/config.php" "${BUILD_DIR}/data/config-internal.php" "${BUILD_DIR}/data/state.php"
+rm -rf "${BUILD_DIR}/data/cache" "${BUILD_DIR}/data/upload" "${BUILD_DIR}/data/tmp" "${BUILD_DIR}/logs"
 
 # 8. Package standalone distribution ZIP
 ZIP_OUT="${DIST_DIR}/bidar-crm-v${APP_VERSION}.zip"
@@ -415,10 +409,23 @@ rm -f "${ZIP_OUT}"
         -x "phpunit.xml*" \
         -x "*/phpunit.xml*" \
         -x "data/config.php" \
-        -x "*/data/config.php"
+        -x "*/data/config.php" \
+        -x "data/config-internal.php" \
+        -x "*/data/config-internal.php" \
+        -x "data/state.php" \
+        -x "*/data/state.php" \
+        -x "data/cache/*" \
+        -x "*/data/cache/*" \
+        -x "data/upload/*" \
+        -x "*/data/upload/*" \
+        -x "data/tmp/*" \
+        -x "*/data/tmp/*" \
+        -x "logs/*" \
+        -x "*/logs/*"
 )
 
 run_with_timeout 300 unzip -tq "${ZIP_OUT}" >/dev/null || die "packaged archive failed its integrity check: ${ZIP_OUT}"
+bash "${ROOT_DIR}/tests/installer/verify-zip-structure.sh" "${ZIP_OUT}" || die "packaged archive failed the structure/security verification: ${ZIP_OUT}"
 
 echo "==> Build complete: ${ZIP_OUT}"
 echo "    Size: $(du -h "${ZIP_OUT}" | cut -f1)"

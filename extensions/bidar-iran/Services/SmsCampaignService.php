@@ -4,25 +4,29 @@ declare(strict_types=1);
 
 namespace Espo\Modules\BidarIran\Services;
 
-use Espo\Modules\BidarIran\Sms\KavenegarSender;
+use Espo\Modules\BidarIran\Sms\DirectSmsSender;
 use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
+use DateTimeImmutable;
+use DateTimeZone;
+use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 class SmsCampaignService
 {
-    private KavenegarSender $sender;
+    private DirectSmsSender $sender;
     private ?EntityManager $entityManager;
 
     public function __construct(
-        ?KavenegarSender $sender = null,
+        ?DirectSmsSender $sender = null,
         ?EntityManager $entityManager = null
     ) {
         $this->entityManager = $entityManager;
-        $this->sender = $sender ?? new KavenegarSender(null, null, null, null, $entityManager);
+        $this->sender = $sender ?? (new SmsSenderFactory())->create($entityManager);
     }
 
-    public function getSender(): KavenegarSender
+    public function getSender(): DirectSmsSender
     {
         return $this->sender;
     }
@@ -39,6 +43,7 @@ class SmsCampaignService
             $cleanedKey = trim((string) $key, '{}');
             if ($cleanedKey === '' || (!is_scalar($value) && !$value instanceof \Stringable)) continue;
             $map['{' . $cleanedKey . '}'] = (string) $value;
+            $map['[#' . $cleanedKey . ']'] = (string) $value;
         }
 
         return strtr($template, $map);
@@ -151,6 +156,70 @@ class SmsCampaignService
         if ($logError !== null) $result['logError'] = $logError;
 
         return $result;
+    }
+
+    /** @return array{success: bool, status: string, phoneNumber: string, message: string, id: ?string, scheduledAt: string} */
+    public function scheduleSms(string $phoneNumber, string $message, string $scheduledAt, ?string $contactId = null, ?string $opportunityId = null): array
+    {
+        if ($this->entityManager === null) throw new RuntimeException('SMS scheduling requires an entity manager.');
+        $normalizer = new \Espo\Modules\BidarIran\Support\IranPhoneNormalizer();
+        $normalizedPhone = $normalizer->toLocalMobile($phoneNumber);
+        if ($normalizedPhone === null) throw new InvalidArgumentException('A valid Iranian mobile phone is required.');
+        $message = trim($message);
+        if ($message === '') throw new InvalidArgumentException('SMS message must not be empty.');
+        try {
+            $date = new DateTimeImmutable($scheduledAt);
+        } catch (Throwable $error) {
+            throw new InvalidArgumentException('A valid scheduled date and time are required.', 0, $error);
+        }
+        if ($date->getTimestamp() <= time()) throw new InvalidArgumentException('Scheduled SMS time must be in the future.');
+        $formattedDate = $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+
+        $record = $this->entityManager->getNewEntity('BidarSmsMessage');
+        $record->set('phoneNumber', $normalizedPhone);
+        $record->set('body', $message);
+        $record->set('status', 'scheduled');
+        $record->set('scheduledAt', $formattedDate);
+        if ($contactId !== null) $record->set('contactId', $contactId);
+        if ($opportunityId !== null) $record->set('opportunityId', $opportunityId);
+        $this->entityManager->saveEntity($record);
+
+        return ['success' => true, 'status' => 'scheduled', 'phoneNumber' => $normalizedPhone, 'message' => $message, 'id' => $record->getId(), 'scheduledAt' => $formattedDate];
+    }
+
+    /** @return array{success: bool, status: string, id: ?string} */
+    public function processScheduledSms(Entity $record): array
+    {
+        if ($record->get('status') !== 'scheduled') return ['success' => false, 'status' => (string) $record->get('status'), 'id' => $record->getId()];
+        try {
+            $scheduledAt = new DateTimeImmutable((string) $record->get('scheduledAt'), new DateTimeZone('UTC'));
+        } catch (Throwable) {
+            $record->set('status', 'failed');
+            if ($this->entityManager !== null) $this->entityManager->saveEntity($record);
+            return ['success' => false, 'status' => 'failed', 'id' => $record->getId()];
+        }
+        if ($scheduledAt->getTimestamp() > time()) return ['success' => false, 'status' => 'scheduled', 'id' => $record->getId()];
+
+        $record->set('status', 'processing');
+        if ($this->entityManager !== null) $this->entityManager->saveEntity($record);
+        $status = 'failed';
+        try {
+            $phone = (string) $record->get('phoneNumber');
+            $message = (string) $record->get('body');
+            if ($phone === '' || trim($message) === '') throw new InvalidArgumentException('Scheduled SMS is missing recipient or message.');
+            if ($this->sender->sendDirect($phone, $message)) {
+                $status = 'sent';
+                if (method_exists($this->sender, 'getLastProviderMessageId')) {
+                    $providerMessageId = $this->sender->getLastProviderMessageId();
+                    if (is_string($providerMessageId) && $providerMessageId !== '') $record->set('providerMessageId', substr($providerMessageId, 0, 64));
+                }
+            }
+        } catch (Throwable) {
+            $status = 'failed';
+        }
+        $record->set('status', $status);
+        if ($this->entityManager !== null) $this->entityManager->saveEntity($record);
+        return ['success' => $status === 'sent', 'status' => $status, 'id' => $record->getId()];
     }
 
     /**

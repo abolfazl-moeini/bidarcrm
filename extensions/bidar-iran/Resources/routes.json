@@ -1,13 +1,17 @@
 [
-  {
-    "route": "/BidarVoip/webhook",
-    "method": "post",
-    "actionClassName": "Espo\\Modules\\BidarIran\\Api\\PostVoipWebhook",
-    "noAuth": true
-  },
-  {
-    "route": "/BidarSms/send",
-    "method": "post",
-    "actionClassName": "Espo\\Modules\\BidarIran\\Api\\PostSendSms"
-  }
+  {"route":"/BidarSmsLines","method":"get","actionClassName":"Espo\\Modules\\BidarIran\\Api\\GetSmsLines"},
+  {"route":"/BidarSmsLines","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsLine"},
+  {"route":"/BidarSmsLines/test","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsLineTest"},
+  {"route":"/BidarSms/approvals","method":"get","actionClassName":"Espo\\Modules\\BidarIran\\Api\\GetSmsApprovals"},
+  {"route":"/BidarSmsApproval/:id/review","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsApprovalReview"},
+  {"route":"/BidarVoip/webhook","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostVoipWebhook","noAuth":true},
+  {"route":"/BidarSms/send","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSendSms"},
+  {"route":"/BidarSms/inbound","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsInboundWebhook","noAuth":true},
+  {"route":"/BidarSms/inbound","method":"get","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsInboundWebhook","noAuth":true},
+  {"route":"/BidarSms/delivery","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsDeliveryWebhook","noAuth":true},
+  {"route":"/BidarSms/inbound-settings","method":"get","actionClassName":"Espo\\Modules\\BidarIran\\Api\\GetSmsInboundSettings"},
+  {"route":"/BidarSms/inbound-settings","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostSmsInboundSettings"},
+  {"route":"/BidarVoip/settings","method":"get","actionClassName":"Espo\\Modules\\BidarIran\\Api\\GetVoipSettings"},
+  {"route":"/BidarVoip/settings","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostVoipSettings"},
+  {"route":"/BidarVoip/settings/test","method":"post","actionClassName":"Espo\\Modules\\BidarIran\\Api\\PostVoipTest"}
 ]

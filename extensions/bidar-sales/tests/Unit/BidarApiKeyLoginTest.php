@@ -226,6 +226,22 @@ class BidarApiKeyLoginTest extends TestCase
         $this->assertSame(FailReason::DENIED, $result->getFailReason());
     }
 
+    public function testPersonalUserApiKeyCorruptExpiresAtFailsClosed(): void
+    {
+        [$login] = $this->createPersonalKeyLogin('bdr_corrupt_expires', [
+            'userId' => 'user-42',
+            'expiresAt' => 'not-a-valid-date',
+        ]);
+
+        $request = $this->createMock(Request::class);
+        $request->method('getHeader')->with('X-Api-Key')->willReturn('bdr_corrupt_expires');
+
+        $result = $login->login(new Data(null, null), $request);
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame(FailReason::DENIED, $result->getFailReason());
+    }
+
     public function testPersonalUserApiKeyIpRestrictionViolatedFails(): void
     {
         $apiKey = 'bdr_ip_restricted';

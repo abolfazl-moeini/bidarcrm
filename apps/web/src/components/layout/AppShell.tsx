@@ -19,6 +19,9 @@ export interface AppShellProps {
   currentPath?: string;
   onNavigate?: (path: string) => void;
   onNewDeal?: () => void;
+  onNewContact?: () => void;
+  onNewAccount?: () => void;
+  onNewCareCard?: () => void;
   onSearch?: (query: string) => void;
   className?: string;
 }
@@ -28,6 +31,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   currentPath = '/dashboard',
   onNavigate,
   onNewDeal,
+  onNewContact,
+  onNewAccount,
+  onNewCareCard,
   onSearch: _onSearch,
   className = '',
 }) => {
@@ -202,7 +208,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           {/* User & Theme Navigation */}
-          <UserNav onNewDeal={onNewDeal} onNavigate={onNavigate} />
+          <UserNav onNewDeal={onNewDeal} onNewContact={onNewContact} onNewAccount={onNewAccount} onNewCareCard={onNewCareCard} onNavigate={onNavigate} />
         </header>
 
         {/* Dynamic Responsive Workspace Canvas (Light / Dark Adaptive) */}

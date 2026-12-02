@@ -111,7 +111,7 @@ describe('Section 3 UI Remediation Tests', () => {
     const { container } = renderWithClient(<ReportsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('سارا احمدی')).toBeInTheDocument();
+      expect(screen.getAllByText('سارا احمدی').length).toBeGreaterThanOrEqual(1);
     });
 
     const reportCards = container.querySelectorAll('.report-card');

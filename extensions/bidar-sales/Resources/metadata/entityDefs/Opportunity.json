@@ -1,5 +1,8 @@
 {
   "fields": {
+    "bidarCustomFieldValues": { "type": "jsonArray", "default": [] },
+    "currencyCode": { "type": "varchar", "maxLength": 3, "default": "IRR" },
+    "externalOrderId": { "type": "varchar", "maxLength": 150, "readOnly": true },
     "lastActivityAt": {
       "type": "datetime",
       "readOnly": true,
@@ -25,6 +28,8 @@
       "type": "text",
       "rowsMin": 2
     },
+    "bidarLeadSource": { "type": "link" },
+    "bidarLossReason": { "type": "link" },
     "pipeline": {
       "type": "link",
       "view": "views/fields/extra/pipeline"
@@ -34,7 +39,10 @@
       "view": "views/fields/extra/pipeline-stage"
     }
   },
+  "indexes": { "externalOrderId": { "columns": ["externalOrderId"], "unique": true } },
   "links": {
+    "bidarLeadSource": { "type": "belongsTo", "entity": "BidarLeadSource" },
+    "bidarLossReason": { "type": "belongsTo", "entity": "BidarLossReason" },
     "pipeline": {
       "type": "belongsTo",
       "entity": "Pipeline"

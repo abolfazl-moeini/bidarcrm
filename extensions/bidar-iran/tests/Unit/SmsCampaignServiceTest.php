@@ -101,6 +101,12 @@ class SmsCampaignServiceTest extends TestCase
         $this->assertSame('سلام رضا حسینی عزیز از شرکت فناوران امید. معامله خرید اشتراک سالانه با موفقیت ثبت شد.', $rendered);
     }
 
+    public function testRenderTemplateSupportsHashBracketContactTokens(): void
+    {
+        $service = new SmsCampaignService();
+        self::assertSame('سلام علی از شرکت امید', $service->renderTemplate('سلام [#contactName] از شرکت [#accountName]', ['contactName' => 'علی', 'accountName' => 'امید']));
+    }
+
     public function testSendSmsSuccessLogsToEntityManager(): void
     {
         $sender = $this->createMock(KavenegarSender::class);
@@ -141,6 +147,82 @@ class SmsCampaignServiceTest extends TestCase
         $this->assertSame('sent', $res['status']);
         $this->assertSame('09121112233', $res['phoneNumber']);
         $this->assertSame('msg-uuid-1', $res['id']);
+    }
+
+    public function testScheduleSmsPersistsFutureMessageWithoutDispatchingImmediately(): void
+    {
+        $sender = $this->createMock(KavenegarSender::class);
+        $sender->expects($this->never())->method('sendDirect');
+        $values = [];
+        $smsEntity = $this->createMock(Entity::class);
+        $smsEntity->method('set')->willReturnCallback(static function (string|array $field, mixed $value = null) use (&$values, $smsEntity): Entity {
+            foreach (is_array($field) ? $field : [$field => $value] as $key => $item) $values[$key] = $item;
+            return $smsEntity;
+        });
+        $smsEntity->method('getId')->willReturn('scheduled-1');
+        $entityManager = $this->createMock(EntityManager::class);
+        $entityManager->method('getNewEntity')->with('BidarSmsMessage')->willReturn($smsEntity);
+        $entityManager->expects($this->once())->method('saveEntity')->with($smsEntity);
+        $scheduledAt = (new \DateTimeImmutable('+1 day'))->format(DATE_ATOM);
+
+        $result = (new SmsCampaignService($sender, $entityManager))->scheduleSms('09120000000', 'یادآوری', $scheduledAt, 'contact-1');
+
+        $this->assertTrue($result['success']);
+        $this->assertSame('scheduled', $result['status']);
+        $this->assertSame('contact-1', $values['contactId']);
+        $this->assertSame('scheduled', $values['status']);
+        $this->assertSame('09120000000', $values['phoneNumber']);
+    }
+
+    public function testSendSmsApiRoutesFutureSendToScheduler(): void
+    {
+        $scheduledAt = (new \DateTimeImmutable('+1 hour'))->format(DATE_ATOM);
+        $service = $this->createMock(SmsCampaignService::class);
+        $service->expects($this->once())->method('scheduleSms')->with('09120000000', 'سلام', $scheduledAt, null, null)->willReturn([
+            'success' => true, 'status' => 'scheduled', 'phoneNumber' => '09120000000', 'message' => 'سلام', 'id' => 'scheduled-2', 'scheduledAt' => $scheduledAt,
+        ]);
+        $request = $this->createMock(Request::class);
+        $request->method('getParsedBody')->willReturn((object) ['phone' => '09120000000', 'message' => 'سلام', 'scheduledAt' => $scheduledAt]);
+
+        $payload = json_decode((string) (new PostSendSms($service))->process($request)->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('scheduled', $payload['status']);
+        $this->assertSame('scheduled-2', $payload['id']);
+    }
+
+    public function testScheduledMessageProcessorDispatchesDueMessageAndUpdatesItsStatus(): void
+    {
+        $sender = $this->createMock(KavenegarSender::class);
+        $sender->expects($this->once())->method('sendDirect')->with('09120000000', 'یادآوری')->willReturn(true);
+        $values = ['status' => 'scheduled', 'scheduledAt' => (new \DateTimeImmutable('-1 minute'))->format('Y-m-d H:i:s'), 'phoneNumber' => '09120000000', 'body' => 'یادآوری'];
+        $sms = $this->createMock(Entity::class);
+        $sms->method('get')->willReturnCallback(static fn (string $field) => $values[$field] ?? null);
+        $sms->method('set')->willReturnCallback(static function (string|array $field, mixed $value = null) use (&$values, $sms): Entity {
+            foreach (is_array($field) ? $field : [$field => $value] as $key => $item) $values[$key] = $item;
+            return $sms;
+        });
+        $entityManager = $this->createMock(EntityManager::class);
+        $entityManager->expects($this->exactly(2))->method('saveEntity')->with($sms);
+
+        $result = (new SmsCampaignService($sender, $entityManager))->processScheduledSms($sms);
+
+        $this->assertSame('sent', $result['status']);
+        $this->assertSame('sent', $values['status']);
+    }
+
+    public function testScheduledMessageProcessorLeavesFutureMessageQueued(): void
+    {
+        $sender = $this->createMock(KavenegarSender::class);
+        $sender->expects($this->never())->method('sendDirect');
+        $sms = $this->createMock(Entity::class);
+        $sms->method('get')->willReturnCallback(static fn (string $field) => match ($field) {
+            'status' => 'scheduled',
+            'scheduledAt' => (new \DateTimeImmutable('+1 day', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s'),
+            default => null,
+        });
+        $entityManager = $this->createMock(EntityManager::class);
+        $entityManager->expects($this->never())->method('saveEntity');
+        $result = (new SmsCampaignService($sender, $entityManager))->processScheduledSms($sms);
+        $this->assertSame('scheduled', $result['status']);
     }
 
     public function testSendSmsFailureCatchesErrorAndLogsFailedStatus(): void

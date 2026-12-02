@@ -16,7 +16,10 @@ export interface KanbanColumnProps {
   deals: Opportunity[];
   onDropDeal: (dealId: string, stageId: string, stageName: string) => void;
   onSelectDeal?: (dealId: string) => void;
+  onCreateActivity?: (deal: Opportunity) => void;
   onQuickAddDeal?: (stageId: string, stageName: string) => void;
+  canViewAmount?: (deal: Opportunity) => boolean;
+  showAggregateAmounts?: boolean;
   className?: string;
 }
 
@@ -25,7 +28,10 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   deals,
   onDropDeal,
   onSelectDeal,
+  onCreateActivity,
   onQuickAddDeal,
+  canViewAmount,
+  showAggregateAmounts = true,
   className = '',
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
@@ -103,12 +109,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+        {showAggregateAmounts && <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
           <span>مجموع ارزش:</span>
           <span className="font-semibold text-slate-700 dark:text-slate-200 font-vazirmatn tabular-nums" dir="ltr">
             {formatToman(totalAmount)}
           </span>
-        </div>
+        </div>}
       </div>
 
       {/* Quick Add Deal in Stage Box */}
@@ -139,6 +145,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               key={deal.id}
               deal={deal}
               onClick={() => onSelectDeal?.(deal.id)}
+              onCreateActivity={onCreateActivity}
+              showAmount={canViewAmount?.(deal) ?? true}
             />
           ))
         )}

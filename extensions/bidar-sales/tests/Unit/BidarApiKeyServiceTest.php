@@ -315,6 +315,10 @@ class BidarApiKeyServiceTest extends TestCase
             ->method('order')
             ->willReturnSelf();
         $selectBuilder->expects($this->once())
+            ->method('limit')
+            ->with(0, 200)
+            ->willReturnSelf();
+        $selectBuilder->expects($this->once())
             ->method('find')
             ->willReturn($collection);
 
@@ -406,6 +410,40 @@ class BidarApiKeyServiceTest extends TestCase
         $this->assertFalse($entity->get('isActive'));
         $this->assertNotNull($entity->get('revokedAt'));
         $this->assertSame('user-1', $entity->get('revokedByUserId'));
+    }
+
+    public function testRevokeKeyIsIdempotentAndPreservesAuditFields(): void
+    {
+        $em = $this->createEntityManagerMock();
+        $entity = $this->createEntityMock([
+            'userId' => 'user-1',
+            'isActive' => false,
+            'revokedAt' => '2026-01-01 00:00:00',
+            'revokedByUserId' => 'user-1',
+        ], 'key-revoked');
+
+        $em->method('getEntity')->with('BidarUserApiKey', 'key-revoked')->willReturn($entity);
+        $em->expects($this->never())->method('saveEntity');
+
+        $service = new BidarApiKeyService($em);
+
+        $user = $this->createMock(User::class);
+        $user->method('getId')->willReturn('user-1');
+
+        $this->assertTrue($service->revokeKey($user, 'key-revoked'));
+        $this->assertSame('2026-01-01 00:00:00', $entity->get('revokedAt'));
+        $this->assertSame('user-1', $entity->get('revokedByUserId'));
+    }
+
+    public function testPrefixLengthConstantMatchesExtractPrefix(): void
+    {
+        $this->assertSame(12, BidarApiKeyService::KEY_PREFIX_LENGTH);
+
+        $plainKey = 'bdr_1234567890abcdef1234567890abcdef1234567890abcdef';
+        $this->assertSame(
+            substr($plainKey, 0, BidarApiKeyService::KEY_PREFIX_LENGTH) . '...',
+            $this->service->extractPrefix($plainKey)
+        );
     }
 
     public function testRegularAdminCannotListOrRotateAnotherUsersKey(): void

@@ -31,6 +31,7 @@ export interface SmsModalProps {
   recipientPhone?: string;
   recipientName?: string;
   accountName?: string;
+  bulkRecipients?: Array<{ phoneNumber: string; contactName?: string; accountName?: string }>;
   onSuccess?: () => void;
 }
 
@@ -50,14 +51,18 @@ export const SmsModal: React.FC<SmsModalProps> = ({
   recipientPhone = '',
   recipientName = '',
   accountName = '',
+  bulkRecipients = [],
   onSuccess,
 }) => {
+  const isBulk = bulkRecipients.length > 0;
   const [phone, setPhone] = useState(recipientPhone);
   const [message, setMessage] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [bulkConfirmed, setBulkConfirmed] = useState(false);
 
   // Fetch SMS Templates
   const templatesQuery = useQuery<EspoListResponse<BidarSmsTemplate>>({
@@ -80,11 +85,13 @@ export const SmsModal: React.FC<SmsModalProps> = ({
     if (isOpen) {
       setPhone(recipientPhone);
       setMessage('');
+      setScheduledAt('');
       setSelectedTemplateId('');
       setError(null);
       setSentSuccess(false);
+      setBulkConfirmed(false);
     }
-  }, [isOpen, recipientPhone]);
+  }, [isOpen, recipientPhone, bulkRecipients.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -103,9 +110,14 @@ export const SmsModal: React.FC<SmsModalProps> = ({
     if (tmpl) {
       let body = tmpl.body || '';
       // Variable replacement
-      body = body.replaceAll('{name}', recipientName || 'مشتری گرامی');
-      body = body.replaceAll('{contactName}', recipientName || 'مشتری گرامی');
-      body = body.replaceAll('{accountName}', accountName || 'مجموعه محترم');
+      if (!isBulk) {
+        body = body.replaceAll('{name}', recipientName || 'مشتری گرامی');
+        body = body.replaceAll('{contactName}', recipientName || 'مشتری گرامی');
+        body = body.replaceAll('{accountName}', accountName || 'مجموعه محترم');
+        body = body.replaceAll('[#name]', recipientName || 'مشتری گرامی');
+        body = body.replaceAll('[#contactName]', recipientName || 'مشتری گرامی');
+        body = body.replaceAll('[#accountName]', accountName || 'مجموعه محترم');
+      }
       setMessage(body);
     }
   };
@@ -124,10 +136,11 @@ export const SmsModal: React.FC<SmsModalProps> = ({
     const cleanPhone = phone.trim();
     const cleanMsg = message.trim();
 
-    if (!cleanPhone) {
+    if (!isBulk && !cleanPhone) {
       setError('شماره گیرنده الزامی است.');
       return;
     }
+    if (isBulk && !bulkConfirmed) return;
     if (!cleanMsg) {
       setError('متن پیامک نمی‌تواند خالی باشد.');
       return;
@@ -135,11 +148,16 @@ export const SmsModal: React.FC<SmsModalProps> = ({
 
     setIsSending(true);
     try {
-      await apiClient.post('/BidarSms/send', {
+      await apiClient.post('/BidarSms/send', isBulk ? {
+        recipients: bulkRecipients,
+        message: cleanMsg,
+        templateId: selectedTemplateId || undefined,
+      } : {
         phone: cleanPhone,
         recipient: cleanPhone,
         message: cleanMsg,
         templateId: selectedTemplateId || undefined,
+        ...(scheduledAt ? { scheduledAt: new Date(scheduledAt).toISOString() } : {}),
       });
 
       setSentSuccess(true);
@@ -192,7 +210,7 @@ export const SmsModal: React.FC<SmsModalProps> = ({
         {sentSuccess && (
           <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
             <CheckCircle className="w-4 h-4 text-emerald-500 flex-shrink-0" />
-            <span>پیامک با موفقیت در صف ارسال درگاه قرار گرفت.</span>
+            <span>{scheduledAt ? 'پیامک برای زمان انتخاب‌شده زمان‌بندی شد.' : 'پیامک با موفقیت در صف ارسال درگاه قرار گرفت.'}</span>
           </div>
         )}
 
@@ -206,7 +224,7 @@ export const SmsModal: React.FC<SmsModalProps> = ({
 
         <form onSubmit={handleSend} className="space-y-3.5">
           {/* Recipient Phone */}
-          <div>
+          {!isBulk && <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               شماره گیرنده <span className="text-rose-500">*</span>
             </label>
@@ -218,7 +236,9 @@ export const SmsModal: React.FC<SmsModalProps> = ({
               placeholder="09121234567"
               className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none font-mono"
             />
-          </div>
+          </div>}
+
+          {isBulk && <div className="space-y-2 rounded-xl border bg-slate-50 p-3 dark:bg-slate-950"><p className="text-xs font-semibold">{toPersianDigits(bulkRecipients.length)} گیرندهٔ پیامک گروهی</p><ul className="max-h-24 space-y-1 overflow-y-auto text-[11px] text-slate-600">{bulkRecipients.map((recipient) => <li key={recipient.phoneNumber}>{recipient.contactName || recipient.phoneNumber} · {recipient.phoneNumber}</li>)}</ul><label className="flex items-center gap-2 text-xs font-medium"><input type="checkbox" aria-label={`تأیید ارسال گروهی به ${toPersianDigits(bulkRecipients.length)} مخاطب`} checked={bulkConfirmed} onChange={(event) => setBulkConfirmed(event.target.checked)} />ارسال پیام به همهٔ این گیرندگان را تأیید می‌کنم</label></div>}
 
           {/* Template Dropdown */}
           <div>
@@ -246,6 +266,7 @@ export const SmsModal: React.FC<SmsModalProps> = ({
               متن پیامک <span className="text-rose-500">*</span>
             </label>
             <textarea
+              aria-label="متن پیامک"
               rows={4}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
@@ -264,6 +285,8 @@ export const SmsModal: React.FC<SmsModalProps> = ({
             </div>
           </div>
 
+          {!isBulk && <label className="block space-y-1 text-[11px] font-semibold text-slate-700 dark:text-slate-300">زمان ارسال (اختیاری)<input aria-label="زمان‌بندی ارسال پیامک" type="datetime-local" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} className="block w-full rounded-xl border bg-slate-50 p-2 text-xs dark:bg-slate-950" /></label>}
+
           {/* Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
@@ -276,7 +299,7 @@ export const SmsModal: React.FC<SmsModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSending || sentSuccess}
+              disabled={isSending || sentSuccess || (isBulk && !bulkConfirmed)}
               className="flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl shadow-sm transition cursor-pointer"
             >
               {isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 rotate-180" />}

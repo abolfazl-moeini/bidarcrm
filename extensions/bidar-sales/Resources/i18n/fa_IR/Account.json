@@ -1,5 +1,6 @@
 {
   "fields": {
+    "customerDiscountPercent": "درصد تخفیف اختصاصی",
     "customerGroups": "گروه‌های مشتری"
   },
   "options": {

@@ -2,5 +2,6 @@
   "entity": true,
   "object": false,
   "acl": false,
-  "tab": false
+  "tab": false,
+  "disabled": true
 }

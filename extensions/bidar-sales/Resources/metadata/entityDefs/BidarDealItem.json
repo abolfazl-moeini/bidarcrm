@@ -12,6 +12,8 @@
       "type": "currency",
       "min": 0
     },
+    "currencyCode": { "type": "varchar", "maxLength": 3 },
+    "externalLineItemId": { "type": "varchar", "maxLength": 200 },
     "discountPercent": {
       "type": "float",
       "default": 0,
@@ -26,8 +28,16 @@
     },
     "product": {
       "type": "link"
+    },
+    "assignedUser": {
+      "type": "link"
+    },
+    "assignedUserId": {
+      "type": "varchar",
+      "maxLength": 24
     }
   },
+  "indexes": { "externalLineItemId": { "columns": ["externalLineItemId"], "unique": true } },
   "links": {
     "opportunity": {
       "type": "belongsTo",
@@ -36,6 +46,10 @@
     "product": {
       "type": "belongsTo",
       "entity": "BidarProduct"
+    },
+    "assignedUser": {
+      "type": "belongsTo",
+      "entity": "User"
     }
   }
 }

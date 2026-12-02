@@ -21,7 +21,8 @@ export interface LossReasonModalProps {
   isOpen: boolean;
   dealName?: string;
   isSubmitting?: boolean;
-  onConfirm: (lossReason: string, lossReasonNote: string) => void;
+  onConfirm: (lossReason: string, lossReasonNote: string, customReasonId?: string) => void;
+  dynamicReasons?: Array<{ id: string; name: string; isActive?: boolean }>;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export const LossReasonModal: React.FC<LossReasonModalProps> = ({
   isSubmitting = false,
   onConfirm,
   onClose,
+  dynamicReasons = [],
 }) => {
   const [lossReason, setLossReason] = useState<string>('PriceTooHigh');
   const [lossReasonNote, setLossReasonNote] = useState<string>('');
@@ -45,7 +47,8 @@ export const LossReasonModal: React.FC<LossReasonModalProps> = ({
       return;
     }
     setValidationError(null);
-    onConfirm(lossReason, lossReasonNote.trim());
+    if (lossReason.startsWith('custom:')) onConfirm('Other', lossReasonNote.trim(), lossReason.slice('custom:'.length));
+    else onConfirm(lossReason, lossReasonNote.trim());
   };
 
   return (
@@ -112,6 +115,7 @@ export const LossReasonModal: React.FC<LossReasonModalProps> = ({
                   {r.label}
                 </option>
               ))}
+              {dynamicReasons.filter((reason) => reason.isActive !== false).map((reason) => <option key={reason.id} value={`custom:${reason.id}`}>{reason.name}</option>)}
             </select>
           </div>
 

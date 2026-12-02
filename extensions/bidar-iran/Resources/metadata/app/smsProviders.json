@@ -1,5 +1,8 @@
 {
   "Kavenegar": {
     "senderClassName": "Espo\\Modules\\BidarIran\\Sms\\KavenegarSender"
+  },
+  "Mediana": {
+    "senderClassName": "Espo\\Modules\\BidarIran\\Sms\\MedianaSender"
   }
 }

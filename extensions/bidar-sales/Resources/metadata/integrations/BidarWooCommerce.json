@@ -1,0 +1,14 @@
+{
+  "fields": {
+    "enabled": { "type": "bool", "default": false },
+    "storeUrl": { "type": "url", "required": false },
+    "storeId": { "type": "varchar", "required": false, "maxLength": 80 },
+    "webhookSecret": { "type": "password", "required": false },
+    "statusMapping": { "type": "jsonObject", "default": {} },
+    "pipelineId": { "type": "varchar", "required": false, "maxLength": 36 },
+    "assignedUserId": { "type": "varchar", "required": false, "maxLength": 36 },
+    "abandonedDelayMinutes": { "type": "int", "default": 15 },
+    "rialToTomanFactor": { "type": "float", "default": 0.1 },
+    "autoCreateProducts": { "type": "bool", "default": true }
+  }
+}

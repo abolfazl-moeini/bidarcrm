@@ -1,0 +1,15 @@
+{
+  "fields": {
+    "message": { "type": "text", "required": true, "readOnly": true },
+    "recipientsJson": { "type": "text", "required": true, "readOnly": true },
+    "recipientCount": { "type": "int", "required": true, "readOnly": true },
+    "requestedById": { "type": "varchar", "maxLength": 24, "readOnly": true },
+    "status": { "type": "enum", "options": ["pending", "approved", "rejected", "failed"], "default": "pending", "readOnly": true },
+    "reviewedById": { "type": "varchar", "maxLength": 24, "readOnly": true },
+    "reviewNote": { "type": "varchar", "maxLength": 500, "readOnly": true },
+    "sentCount": { "type": "int", "readOnly": true },
+    "failedCount": { "type": "int", "readOnly": true },
+    "createdAt": { "type": "datetime", "readOnly": true }
+  },
+  "collection": { "orderBy": "createdAt", "order": "desc" }
+}

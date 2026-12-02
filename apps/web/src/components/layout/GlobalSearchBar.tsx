@@ -152,11 +152,11 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
     if (type === 'opportunity' || type === 'deal') {
       target = `/deals/${encodeURIComponent(item.id)}`;
     } else if (type === 'contact') {
-      target = `/contacts?id=${encodeURIComponent(item.id)}&search=${encodeURIComponent(item.name || '')}`;
+      target = `/contacts/${encodeURIComponent(item.id)}`;
     } else if (type === 'account') {
-      target = `/accounts?id=${encodeURIComponent(item.id)}&search=${encodeURIComponent(item.name || '')}`;
+      target = `/accounts/${encodeURIComponent(item.id)}`;
     } else if (type === 'lead') {
-      target = `/leads?id=${encodeURIComponent(item.id)}&search=${encodeURIComponent(item.name || '')}`;
+      target = `/leads?search=${encodeURIComponent(item.name || '')}`;
     }
 
     if (onNavigate) {

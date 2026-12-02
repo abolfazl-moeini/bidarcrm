@@ -28,6 +28,7 @@ class BidarUserApiKeyMetadataTest extends TestCase
         $this->assertFalse($scope['object'] ?? true);
         $this->assertFalse($scope['acl'] ?? true);
         $this->assertFalse($scope['tab'] ?? true);
+        $this->assertTrue($scope['disabled'] ?? false, 'BidarUserApiKey scope must be disabled.');
     }
 
     public function testEntityDefsFields(): void
@@ -65,15 +66,18 @@ class BidarUserApiKeyMetadataTest extends TestCase
         $this->assertArrayHasKey('isActive', $fields);
         $this->assertSame('bool', $fields['isActive']['type'] ?? null);
         $this->assertTrue($fields['isActive']['default'] ?? false);
+        $this->assertTrue($fields['isActive']['readOnly'] ?? false, 'Field BidarUserApiKey.isActive must be readOnly.');
 
         $this->assertArrayHasKey('expiresAt', $fields);
         $this->assertSame('datetime', $fields['expiresAt']['type'] ?? null);
+        $this->assertTrue($fields['expiresAt']['readOnly'] ?? false, 'Field BidarUserApiKey.expiresAt must be readOnly.');
 
         $this->assertArrayHasKey('lastUsedAt', $fields);
         $this->assertSame('datetime', $fields['lastUsedAt']['type'] ?? null);
 
         $this->assertArrayHasKey('allowedIpList', $fields);
         $this->assertSame('array', $fields['allowedIpList']['type'] ?? null);
+        $this->assertTrue($fields['allowedIpList']['readOnly'] ?? false, 'Field BidarUserApiKey.allowedIpList must be readOnly.');
 
         // Links
         $links = $def['links'] ?? [];

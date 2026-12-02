@@ -1,0 +1,11 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 150 },
+    "description": { "type": "text" },
+    "status": { "type": "enum", "options": ["Draft", "Active", "Archived"], "default": "Draft", "required": true },
+    "questions": { "type": "jsonArray", "default": [], "required": true },
+    "responseCount": { "type": "int", "default": 0, "readOnly": true }
+  },
+  "links": { "invitations": { "type": "hasMany", "entity": "BidarSurveyInvitation", "foreign": "survey" }, "responses": { "type": "hasMany", "entity": "BidarSurveyResponse", "foreign": "survey" } },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

@@ -21,7 +21,16 @@ export function getPinnedItems(): PinnedItem[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is PinnedItem => Boolean(
+      item
+      && typeof item === 'object'
+      && typeof (item as PinnedItem).id === 'string'
+      && typeof (item as PinnedItem).url === 'string'
+      && ['deal', 'contact', 'account', 'lead'].includes((item as PinnedItem).type)
+    ));
   } catch {
     return [];
   }

@@ -8,6 +8,7 @@ import {
   PERSIAN_MONTH_NAMES,
   isJalaliLeapYear,
   getJalaliMonthLength,
+  jalaliDateToIsoDate,
 } from '../lib/jalali';
 
 describe('Extended Jalali Localization Utilities (IR-09)', () => {
@@ -34,6 +35,12 @@ describe('Extended Jalali Localization Utilities (IR-09)', () => {
     expect(bounds.start).toBeInstanceOf(Date);
     expect(bounds.end).toBeInstanceOf(Date);
     expect(bounds.end.getTime()).toBeGreaterThan(bounds.start.getTime());
+  });
+
+  it('converts valid Jalali date input to Gregorian API dates and rejects invalid days', () => {
+    expect(jalaliDateToIsoDate('۱۴۰۴/۰۱/۰۱')).toBe('2025-03-21');
+    expect(jalaliDateToIsoDate('1404-13-01')).toBeNull();
+    expect(jalaliDateToIsoDate('1404/12/30')).toBeNull();
   });
 
   it('preserves existing core Jalali exports', () => {

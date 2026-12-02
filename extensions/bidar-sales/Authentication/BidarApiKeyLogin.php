@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Espo\Modules\BidarSales\Authentication;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Espo\Core\Api\Request;
 use Espo\Core\Authentication\Helper\UserFinder;
 use Espo\Core\Authentication\Login;
@@ -82,11 +83,23 @@ class BidarApiKeyLogin implements Login
             return Result::fail(FailReason::HASH_NOT_MATCHED);
         }
 
-        // Check expiration
+        // Check expiration (UTC, fail-closed on corrupt values)
         $expiresAt = $keyRecord->get('expiresAt');
         if ($expiresAt !== null && $expiresAt !== '') {
-            $expireTimestamp = is_numeric($expiresAt) ? (int) $expiresAt : strtotime((string) $expiresAt);
-            if ($expireTimestamp !== false && $expireTimestamp < time()) {
+            if (is_numeric($expiresAt)) {
+                $expireTimestamp = (int) $expiresAt;
+            } else {
+                try {
+                    $expireTimestamp = (new DateTimeImmutable(
+                        (string) $expiresAt,
+                        new DateTimeZone('UTC')
+                    ))->getTimestamp();
+                } catch (Throwable) {
+                    return Result::fail(FailReason::DENIED);
+                }
+            }
+
+            if ($expireTimestamp <= time()) {
                 return Result::fail(FailReason::DENIED);
             }
         }
@@ -120,9 +133,9 @@ class BidarApiKeyLogin implements Login
             return Result::fail(FailReason::DENIED);
         }
 
-        // Update lastUsedAt non-blockingly
+        // Update lastUsedAt non-blockingly (UTC to match Espo timestamps)
         try {
-            $keyRecord->set('lastUsedAt', date('Y-m-d H:i:s'));
+            $keyRecord->set('lastUsedAt', gmdate('Y-m-d H:i:s'));
             $this->entityManager->saveEntity($keyRecord, ['silent' => true]);
         } catch (Throwable) {
             // Non-blocking; do not fail authentication if timestamp update fails

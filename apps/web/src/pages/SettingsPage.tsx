@@ -290,11 +290,15 @@ export const SettingsPage: React.FC = () => {
         throw new Error('پاسخ نامعتبر از سرور هنگام ساخت کلید API');
       }
       setRevealedKey(generatedKey);
+      const serverPrefix: string | undefined = res.keyPrefix;
+      const displayPrefix = serverPrefix
+        ? (serverPrefix.endsWith('...') ? serverPrefix : `${serverPrefix}...`)
+        : `${generatedKey.substring(0, 12)}...`;
       setApiKeys((prev) => [
         {
           id: res.id,
           name: res.name || newKeyName.trim(),
-          keyPrefix: res.keyPrefix || generatedKey.substring(0, 14),
+          keyPrefix: displayPrefix,
           isActive: true,
           createdAt: res.createdAt || new Date().toISOString(),
         },
@@ -574,7 +578,7 @@ export const SettingsPage: React.FC = () => {
                 کلیدهای اختصاصی وب‌سرویس (API Keys)
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                برای اتصال فروشگاه، وب‌سایت وردپرسی یا ربات تلگرام با هدر <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-emerald-600">X-Api-Key</code>
+                برای اتصال پلاگین وردپرس Bidar Connect یا سایر سامانه‌ها، کلید را در هدر <code className="bg-slate-100 dark:bg-slate-800 px-1 py-0.5 rounded text-emerald-600">X-Api-Key</code> ارسال کنید. هر کلید فقط به داده‌های صاحب خود دسترسی دارد.
               </p>
             </div>
             <button
@@ -621,27 +625,37 @@ export const SettingsPage: React.FC = () => {
                         {key.name}
                       </td>
                       <td className="px-6 py-4 font-mono text-xs text-slate-500" dir="ltr">
-                        {key.keyPrefix}...
+                        {key.keyPrefix?.endsWith('...') ? key.keyPrefix : `${key.keyPrefix || ''}...`}
                       </td>
                       <td className="px-6 py-4">
-                        <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400">
-                          فعال
-                        </span>
+                        {key.isActive === false ? (
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                            باطل‌شده
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400">
+                            فعال
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-xs text-slate-500">
                         {key.createdAt ? formatJalaliDate(key.createdAt) : '—'}
                       </td>
                       <td className="px-6 py-4 text-left">
-                        <button
-                          onClick={() => {
-                            setModalError(null);
-                            setConfirmRevokeKeyId(key.id);
-                          }}
-                          className="text-rose-600 hover:text-rose-800 p-1 rounded-lg transition-colors"
-                          title="ابطال کلید"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {key.isActive === false ? (
+                          <span className="text-xs text-slate-400">—</span>
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setModalError(null);
+                              setConfirmRevokeKeyId(key.id);
+                            }}
+                            className="text-rose-600 hover:text-rose-800 p-1 rounded-lg transition-colors"
+                            title="ابطال کلید"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -666,7 +680,8 @@ export const SettingsPage: React.FC = () => {
     "firstName": "سهراب",
     "lastName": "سپهری",
     "phoneNumber": "09121112233",
-    "source": "Website"
+    "source": "Web Site",
+    "status": "New"
   }'`}
             </pre>
           </div>

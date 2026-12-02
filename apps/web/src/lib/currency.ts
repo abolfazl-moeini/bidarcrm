@@ -24,6 +24,11 @@ export function formatToman(amount: number): string {
   return `${toPersianDigits(formatted)} تومان`;
 }
 
+export function formatCurrencyCodeAmount(amount: number, code = 'IRR', precision = 0): string {
+  const value = new Intl.NumberFormat('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision }).format(amount);
+  return `${toPersianDigits(value)} ${code.toUpperCase()}`;
+}
+
 export function parseCurrencyInput(input: string): number {
   const ascii = toAsciiDigits(input).replace(/[^\d.-]/g, '');
   const parsed = parseFloat(ascii);

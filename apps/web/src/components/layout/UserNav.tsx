@@ -14,6 +14,10 @@ import {
   CheckCheck,
   Loader2,
   X,
+  User,
+  Building2,
+  Briefcase,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { ThemeToggle } from './ThemeToggle';
@@ -24,17 +28,24 @@ import { toPersianDigits } from '../../lib/iran-format';
 
 export interface UserNavProps {
   onNewDeal?: () => void;
+  onNewContact?: () => void;
+  onNewAccount?: () => void;
+  onNewCareCard?: () => void;
   onNavigate?: (path: string) => void;
   className?: string;
 }
 
 export const UserNav: React.FC<UserNavProps> = ({
   onNewDeal,
+  onNewContact,
+  onNewAccount,
+  onNewCareCard,
   onNavigate,
   className = '',
 }) => {
   const { user, logout } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [isMarkingRead, setIsMarkingRead] = useState(false);
   const [notifications, setNotifications] = useState<EspoNotification[]>([]);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -126,16 +137,20 @@ export const UserNav: React.FC<UserNavProps> = ({
 
   return (
     <div className={`flex items-center gap-2 sm:gap-3 ${className}`} dir="rtl">
-      {/* Quick Create Deal CTA */}
-      <button
-        type="button"
-        onClick={onNewDeal}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-medium rounded-xl shadow-sm transition duration-150 cursor-pointer"
-        aria-label="معامله جدید"
-      >
-        <Plus className="w-3.5 h-3.5" />
-        <span className="hidden sm:inline">معامله جدید</span>
-      </button>
+      {/* Global Quick Add Menu */}
+      <div className="relative">
+        <button type="button" onClick={() => setShowQuickAdd((open) => !open)}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-xl shadow-sm cursor-pointer"
+          aria-label="افزودن سریع" aria-expanded={showQuickAdd}>
+          <Plus className="w-3.5 h-3.5" /><span className="hidden sm:inline">افزودن</span>
+        </button>
+        {showQuickAdd && <div role="menu" className="absolute left-0 mt-2 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 p-1">
+          <button role="menuitem" type="button" onClick={() => { setShowQuickAdd(false); onNewContact?.(); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"><User className="w-4 h-4" />افزودن شخص</button>
+          <button role="menuitem" type="button" onClick={() => { setShowQuickAdd(false); onNewAccount?.(); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"><Building2 className="w-4 h-4" />افزودن شرکت</button>
+          <button role="menuitem" type="button" onClick={() => { setShowQuickAdd(false); onNewDeal?.(); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"><Briefcase className="w-4 h-4" />افزودن معامله</button>
+          <button role="menuitem" type="button" onClick={() => { setShowQuickAdd(false); onNewCareCard?.(); }} className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-xs hover:bg-slate-100 dark:hover:bg-slate-800"><ClipboardList className="w-4 h-4" />افزودن کارت</button>
+        </div>}
+      </div>
 
       {/* Notifications trigger with Popover */}
       <div className="relative" ref={notifRef}>

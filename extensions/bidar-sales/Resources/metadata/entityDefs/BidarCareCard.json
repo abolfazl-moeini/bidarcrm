@@ -1,0 +1,23 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 255 },
+    "cardType": { "type": "enum", "options": ["Activity", "Kanban", "Ticket"], "required": true, "default": "Activity" },
+    "status": { "type": "enum", "options": ["New", "InProgress", "Waiting", "Closed"], "required": true, "default": "New" },
+    "priority": { "type": "enum", "options": ["Low", "Normal", "High", "Urgent"], "required": true, "default": "Normal" },
+    "description": { "type": "text" },
+    "dateEnd": { "type": "date" },
+    "assignedUser": { "type": "link" },
+    "contact": { "type": "link" },
+    "account": { "type": "link" },
+    "opportunity": { "type": "link" },
+    "bidarCustomFieldValues": { "type": "jsonArray", "default": [] }
+  },
+  "links": {
+    "assignedUser": { "type": "belongsTo", "entity": "User" },
+    "contact": { "type": "belongsTo", "entity": "Contact" },
+    "account": { "type": "belongsTo", "entity": "Account" },
+    "opportunity": { "type": "belongsTo", "entity": "Opportunity" }
+  },
+  "collection": { "orderBy": "name", "order": "asc" },
+  "indexes": { "statusPriority": { "columns": ["status", "priority"] } }
+}

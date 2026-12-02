@@ -45,6 +45,14 @@ describe('BidarCRM Gap Features (GAP-01, GAP-03, GAP-07)', () => {
       );
       expect(container).toBeEmptyDOMElement();
     });
+
+    it('supports configurable loss reasons while retaining the legacy reason value', () => {
+      const onConfirm = vi.fn();
+      render(<LossReasonModal isOpen onConfirm={onConfirm} onClose={vi.fn()} dynamicReasons={[{ id: 'reason-9', name: 'تأخیر پروژه' }]} />);
+      fireEvent.change(screen.getByTestId('loss-reason-select'), { target: { value: 'custom:reason-9' } });
+      fireEvent.click(screen.getByTestId('confirm-loss-button'));
+      expect(onConfirm).toHaveBeenCalledWith('Other', '', 'reason-9');
+    });
   });
 
   describe('GAP-03: LossReasonsWidget', () => {

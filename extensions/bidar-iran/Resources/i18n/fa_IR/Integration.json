@@ -1,11 +1,19 @@
 {
   "Kavenegar": "کاوه‌نگار",
   "BidarVoip": "تلفن اینترنتی بیدار",
+  "BidarWooCommerce": "فروشگاه ووکامرس بیدار",
+  "BidarReservation": "تقویم رزرواسیون بیدار",
   "fields": {
     "apiKey": "کلید API",
     "senderLine": "شماره فرستنده",
     "webhookSecret": "رمز وب‌هوک",
     "hmacSecret": "کلید امضای وب‌هوک",
-    "allowedIps": "نشانی‌های IP مجاز"
+    "allowedIps": "نشانی‌های IP مجاز",
+    "durationMinutes": "مدت نوبت (دقیقه)",
+    "startTime": "شروع ساعت کاری رزرو",
+    "endTime": "پایان ساعت کاری رزرو",
+    "bufferBeforeMinutes": "بافر پیش از رزرو",
+    "bufferAfterMinutes": "بافر پس از رزرو",
+    "publicToken": "کلید پیوند عمومی"
   }
 }

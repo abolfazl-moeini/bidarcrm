@@ -12,16 +12,18 @@ if [ -n "$FILTER" ]; then
   FILTER="features/$FILTER"
 fi
 PASS=0; FAIL=0; FAILED_LIST=""
+LOG_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bidar-verify.XXXXXX")" || { echo "Could not create a private log directory." >&2; exit 1; }
+trap 'rm -rf "${LOG_DIR}"' EXIT
 for f in packages/lydian-e2e/features/*.feature; do
   name=$(basename "$f")
   if [ -n "$FILTER" ] && ! echo "$name" | grep -q "$FILTER"; then continue; fi
   echo "=== $name ==="
   # Scope to the promoted copy: run-lydian matches the filter against the
   # resolved path, so prefixing avoids also running the planned duplicate.
-  if npx tsx packages/lydian-e2e/run-lydian.ts "features/$name" > "/tmp/verify-$name.log" 2>&1; then
+  if npx tsx packages/lydian-e2e/run-lydian.ts "features/$name" > "${LOG_DIR}/${name}.log" 2>&1; then
     echo "PASS $name"; PASS=$((PASS+1))
   else
-    echo "FAIL $name (see /tmp/verify-$name.log)"; FAIL=$((FAIL+1)); FAILED_LIST="$FAILED_LIST $name"
+    echo "FAIL $name (see ${LOG_DIR}/${name}.log)"; FAIL=$((FAIL+1)); FAILED_LIST="$FAILED_LIST $name"
   fi
 done
 echo "----------------------------------------"

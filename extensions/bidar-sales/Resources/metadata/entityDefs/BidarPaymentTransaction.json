@@ -1,0 +1,20 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 150 },
+    "authority": { "type": "varchar", "required": true, "maxLength": 64, "readOnly": true },
+    "amount": { "type": "currency", "required": true, "min": 1, "readOnly": true },
+    "status": { "type": "enum", "options": ["Pending", "Paid", "Failed"], "default": "Pending", "readOnly": true },
+    "referenceId": { "type": "varchar", "maxLength": 64, "readOnly": true },
+    "paymentUrl": { "type": "url", "readOnly": true },
+    "invoiceDocument": { "type": "link", "required": true },
+    "installment": { "type": "link", "required": true },
+    "opportunity": { "type": "link", "required": true }
+  },
+  "links": {
+    "invoiceDocument": { "type": "belongsTo", "entity": "BidarInvoiceDocument" },
+    "installment": { "type": "belongsTo", "entity": "BidarPaymentInstallment" },
+    "opportunity": { "type": "belongsTo", "entity": "Opportunity" }
+  },
+  "indexes": { "authority": { "columns": ["authority"], "unique": true } },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

@@ -14,7 +14,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const ROOT_DIR = resolve(__dirname, '../..');
 
-const UI_LEVEL_CLI = process.env.UI_LEVEL_CLI || '/Users/moeini/Dev/ui-level/dist/cli.js';
+const UI_LEVEL_CANDIDATES = [
+  process.env.UI_LEVEL_CLI,
+  resolve(ROOT_DIR, 'node_modules/ui-level/dist/cli.js'),
+  resolve(ROOT_DIR, 'node_modules/.bin/ui-level'),
+].filter(Boolean);
+const UI_LEVEL_CLI = UI_LEVEL_CANDIDATES.find((candidate) => existsSync(candidate)) || UI_LEVEL_CANDIDATES[0];
 
 // BASE_URL overrides the origin (and optional path prefix) of every manifest
 // target URL, e.g. BASE_URL=http://localhost:8089.
@@ -77,8 +82,8 @@ const targetScreens = screenFilter
   : screens;
 
 if (targetScreens.length === 0) {
-  console.warn(`WARNING: No screens matched criteria (filter: ${screenFilter || 'none'}).`);
-  process.exit(0);
+  console.error(`ERROR: No screens matched criteria (filter: ${screenFilter || 'none'}).`);
+  process.exit(2);
 }
 
 if (isDryRun) {

@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "enabled": { "type": "bool", "default": false },
+    "assignedUserId": { "type": "varchar", "maxLength": 36 },
+    "durationMinutes": { "type": "int", "default": 60 },
+    "startTime": { "type": "varchar", "maxLength": 5, "default": "09:00" },
+    "endTime": { "type": "varchar", "maxLength": 5, "default": "17:00" },
+    "bufferBeforeMinutes": { "type": "int", "default": 0 },
+    "bufferAfterMinutes": { "type": "int", "default": 0 },
+    "publicToken": { "type": "varchar", "maxLength": 64 }
+  }
+}

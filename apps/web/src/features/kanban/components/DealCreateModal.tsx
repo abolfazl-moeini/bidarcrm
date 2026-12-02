@@ -432,7 +432,7 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
 
   const syncAmountFromProducts = (items: SelectedProductItem[]) => {
     const total = items.reduce((sum, item) => sum + item.quantity * item.unitPrice * (1 - (item.discountPercent || 0) / 100), 0);
-    if (total > 0) setAmount(String(Math.round(total)));
+    setAmount(String(Math.round(total)));
   };
 
   const handleToggleProduct = (product: BidarProduct) => {

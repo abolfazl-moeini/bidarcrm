@@ -13,7 +13,7 @@
 mkdir -p ~/Dev/bidar-crm/source
 
 # کپی و اکسترکت بسته رسمی در پوشه سورس
-unzip -q dist/bidar-crm-v1.0.0.zip -d ~/Dev/bidar-crm/source/
+unzip -q dist/bidar-crm-v1.0.5.zip -d ~/Dev/bidar-crm/source/
 ```
 
 ### گام ۲: ایجاد `docker-compose.yml`
@@ -23,14 +23,12 @@ unzip -q dist/bidar-crm-v1.0.0.zip -d ~/Dev/bidar-crm/source/
 services:
   bidarcrm:
     container_name: bidarcrm-app
-    image: arm64v8/wordpress
-    platform: linux/arm64/v8
+    image: wordpress:6.7-php8.3-apache
     restart: "no"
     ports:
-      - "8089:80"
+      - "127.0.0.1:8089:80"
     environment:
-      VIRTUAL_HOST: bidarcrm.test,bidar.test
-      VIRTUAL_PORT: 80
+      APACHE_DOCUMENT_ROOT: /var/www/html
     volumes:
       - ./source:/var/www/html
     command: >
@@ -40,36 +38,42 @@ services:
       a2enmod headers &&
       apache2-foreground
       "
+    depends_on:
+      bidarcrmdb:
+        condition: service_healthy
 
   bidarcrmdb:
     container_name: bidarcrmdb
-    image: arm64v8/mysql
-    platform: linux/arm64/v8
+    image: mariadb:11.4
     restart: "no"
     ports:
-      - "3316:3306"
+      - "127.0.0.1:3316:3306"
     environment:
       MYSQL_DATABASE: bidarcrm
       MYSQL_USER: bidaruser
-      MYSQL_PASSWORD: bidarpass
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
     volumes:
       - bidarcrm_db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 20
 
 volumes:
   bidarcrm_db_data:
-
-networks:
-  default:
-    name: shared_net
-    external: true
 ```
-*(اگر از شبکه مشترک `shared_net` استفاده نمی‌کنید، بخش `networks` را حذف کنید تا شبکه پیش‌فرض داکر ساخته شود).*
+
+پیش از اجرا یک فایل `.env` در کنار `docker-compose.yml` بسازید و رمزهای تصادفی قوی در آن قرار دهید:
+
+```bash
+cat > ~/Dev/bidar-crm/.env <<'EOF'
+MYSQL_ROOT_PASSWORD=replace-with-a-long-random-root-password
+MYSQL_PASSWORD=replace-with-a-long-random-app-password
+EOF
+chmod 600 ~/Dev/bidar-crm/.env
+```
 
 ### گام ۳: راه‌اندازی و ورود
 ```bash
@@ -82,7 +86,7 @@ docker compose up -d
 - **Host Name:** `bidarcrmdb`
 - **Database Name:** `bidarcrm`
 - **User Name:** `bidaruser`
-- **Password:** `bidarpass`
+- **Password:** the `MYSQL_PASSWORD` value you set in `.env`
 
 ---
 
@@ -97,7 +101,7 @@ docker compose up -d
 4. کدگذاری (Collation) دیتابیس حتماً `utf8mb4_unicode_ci` باشد.
 
 ### گام ۲: آپلود و استخراج فایل
-1. فایل `dist/bidar-crm-v1.0.0.zip` را در پوشه `public_html/` (یا ساب‌دامین) آپلود کنید.
+1. فایل `dist/bidar-crm-v1.0.5.zip` را در پوشه `public_html/` (یا ساب‌دامین) آپلود کنید.
 2. فایل را با ابزار **Extract** هاست از حالت فشرده خارج کنید.
 3. مطمئن شوید فایل `.htaccess` در ریشه قرار گرفته است (گزینه *Show Hidden Files* فعال باشد).
 

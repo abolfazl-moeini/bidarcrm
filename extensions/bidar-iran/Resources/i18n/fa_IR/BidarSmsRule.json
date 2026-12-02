@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarSmsRule": "قانون پیامک" },
+  "fields": { "name": "نام قانون", "keyword": "کلیدواژه", "replyText": "پاسخ خودکار", "matchType": "نوع تطبیق", "isActive": "فعال", "addSender": "ثبت فرستنده به‌عنوان شخص" },
+  "options": { "matchType": { "contains": "شامل عبارت", "exact": "تطبیق دقیق" } }
+}

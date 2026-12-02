@@ -11,7 +11,8 @@
     "Stream": "تایم‌لاین تعاملات",
     "Dashboard": "نشانگر",
     "BidarSmsTemplate": "قالب پیامک",
-    "BidarSmsMessage": "پیامک"
+    "BidarSmsMessage": "پیامک",
+    "BidarSmsLine": "خط پیامک"
   },
   "scopeNamesPlural": {
     "Opportunity": "معاملات",
@@ -25,7 +26,8 @@
     "Stream": "تایم‌لاین تعاملات",
     "Dashboard": "نشانگر",
     "BidarSmsTemplate": "قالب‌های پیامک",
-    "BidarSmsMessage": "پیامک‌ها"
+    "BidarSmsMessage": "پیامک‌ها",
+    "BidarSmsLine": "خطوط پیامک"
   },
   "labels": {
     "Opportunity": "معامله",

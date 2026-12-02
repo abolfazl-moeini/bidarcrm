@@ -1,0 +1,1 @@
+{"fields":{"expoSyncId":{"type":"varchar","maxLength":80}},"indexes":{"expoSyncId":{"columns":["expoSyncId","deleted"],"unique":true}}}

@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 120 },
+    "entityType": { "type": "enum", "options": ["Contact", "Account", "Opportunity"], "required": true },
+    "logicalOperator": { "type": "enum", "options": ["AND", "OR"], "required": true, "default": "AND" },
+    "rules": { "type": "jsonArray", "required": true, "default": [] },
+    "columns": { "type": "jsonArray", "default": [] },
+    "shareLevel": { "type": "enum", "options": ["private", "public"], "default": "private", "required": true },
+    "ownerId": { "type": "varchar", "required": true, "maxLength": 24 }
+  },
+  "indexes": { "ownerEntity": { "columns": ["ownerId", "entityType"] } },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

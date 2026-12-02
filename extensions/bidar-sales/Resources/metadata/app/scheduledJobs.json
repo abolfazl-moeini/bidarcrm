@@ -1,0 +1,7 @@
+{
+  "ProcessInstallmentReminders": {
+    "name": "Process Bidar Installment Reminders",
+    "scheduling": "0 8 * * *",
+    "jobClassName": "Espo\\Modules\\BidarSales\\Jobs\\ProcessInstallmentReminders"
+  }
+}

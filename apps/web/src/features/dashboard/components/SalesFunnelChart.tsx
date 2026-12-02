@@ -51,6 +51,8 @@ export const SalesFunnelChart: React.FC<SalesFunnelChartProps> = ({ stages, clas
         {stages.map((stage, index) => {
           const color = stage.color || DEFAULT_STAGE_COLORS[index % DEFAULT_STAGE_COLORS.length];
           const percentage = Math.max(Math.round((stage.amount / maxAmount) * 100), 12);
+          const previousCount = index > 0 ? stages[index - 1].count : stage.count;
+          const dropOff = index > 0 && previousCount > 0 ? Math.min(100, Math.max(0, Math.round(((previousCount - stage.count) / previousCount) * 100))) : 0;
 
           return (
             <div key={stage.stageId || index} className="space-y-1.5">
@@ -64,6 +66,9 @@ export const SalesFunnelChart: React.FC<SalesFunnelChartProps> = ({ stages, clas
                   <span className="text-slate-500 dark:text-slate-400 text-[11px]">
                     ({toPersianDigits(stage.count)} معامله)
                   </span>
+                  {index > 0 && <span className="text-amber-700 dark:text-amber-300 text-[11px]" aria-label={`ریزش نسبت به مرحله قبل: ${toPersianDigits(dropOff)}٪`}>
+                    ریزش نسبت به مرحله قبل: {toPersianDigits(dropOff)}٪
+                  </span>}
                 </div>
                 <span className="font-medium text-slate-700 dark:text-slate-300 font-vazirmatn tabular-nums text-left" dir="ltr">
                   {formatToman(stage.amount)}

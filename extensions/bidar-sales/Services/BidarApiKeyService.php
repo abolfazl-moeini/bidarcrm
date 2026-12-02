@@ -10,10 +10,13 @@ use Espo\Core\Exceptions\NotFound;
 use Espo\Entities\User;
 use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
+use DateTimeImmutable;
+use DateTimeZone;
+use Throwable;
 
 class BidarApiKeyService
 {
-    public const KEY_PREFIX_LENGTH = 16;
+    public const KEY_PREFIX_LENGTH = 12;
     public const RANDOM_BYTES_COUNT = 24;
 
     private ?EntityManager $entityManager;
@@ -36,7 +39,7 @@ class BidarApiKeyService
      */
     public function extractPrefix(string $plainKey): string
     {
-        return substr($plainKey, 0, 12) . '...';
+        return substr($plainKey, 0, self::KEY_PREFIX_LENGTH) . '...';
     }
 
     /**
@@ -71,6 +74,7 @@ class BidarApiKeyService
             ->getRDBRepository('BidarUserApiKey')
             ->where(['userId' => $userId])
             ->order('createdAt', 'desc')
+            ->limit(0, 200)
             ->find();
 
         $list = [];
@@ -140,14 +144,19 @@ class BidarApiKeyService
 
         $expiresAt = null;
         if (!empty($data['expiresAt']) && is_string($data['expiresAt'])) {
-            $ts = strtotime($data['expiresAt']);
-            if ($ts === false) {
+            try {
+                $expiresAtDate = new DateTimeImmutable($data['expiresAt'], new DateTimeZone('UTC'));
+            } catch (Throwable) {
                 throw new BadRequest('Invalid expiresAt format.');
             }
-            if ($ts <= time()) {
+
+            if ($expiresAtDate->getTimestamp() <= time()) {
                 throw new BadRequest('Expiration date must be in the future.');
             }
-            $expiresAt = date('Y-m-d H:i:s', $ts);
+
+            $expiresAt = $expiresAtDate
+                ->setTimezone(new DateTimeZone('UTC'))
+                ->format('Y-m-d H:i:s');
         }
 
         $allowedIpList = [];
@@ -182,7 +191,7 @@ class BidarApiKeyService
             'isActive' => true,
             'expiresAt' => $expiresAt,
             'allowedIpList' => $allowedIpList,
-            'createdAt' => date('Y-m-d H:i:s'),
+            'createdAt' => gmdate('Y-m-d H:i:s'),
         ];
         foreach ($attributes as $k => $v) {
             $entity->set($k, $v);
@@ -228,7 +237,7 @@ class BidarApiKeyService
             'keyPrefix' => $prefix,
             'keyHash' => $hash,
             'lastUsedAt' => null,
-            'modifiedAt' => date('Y-m-d H:i:s'),
+            'modifiedAt' => gmdate('Y-m-d H:i:s'),
         ];
 
         $txManager = $this->entityManager->getTransactionManager();
@@ -262,8 +271,12 @@ class BidarApiKeyService
 
         $this->assertOwnership($currentUser, $entity);
 
+        if (!(bool) $entity->get('isActive')) {
+            return true;
+        }
+
         $entity->set('isActive', false);
-        $entity->set('revokedAt', date('Y-m-d H:i:s'));
+        $entity->set('revokedAt', gmdate('Y-m-d H:i:s'));
         $entity->set('revokedByUserId', $currentUser->getId());
 
         $this->entityManager->saveEntity($entity);

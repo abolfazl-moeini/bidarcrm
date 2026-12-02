@@ -1,0 +1,8 @@
+{
+  "options": {
+    "job": {
+      "ProcessScheduledSms": "ارسال پیامک‌های زمان‌بندی‌شده",
+      "ProcessBirthdaySms": "ارسال پیامک تبریک تولد"
+    }
+  }
+}

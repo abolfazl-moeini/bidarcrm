@@ -12,8 +12,10 @@ use Espo\Core\Api\ResponseComposer;
 use Espo\Core\Container;
 use Espo\Core\Exceptions\BadRequest;
 use Espo\Core\Exceptions\Forbidden;
+use Espo\Entities\User;
 use Espo\Modules\BidarIran\Services\SmsCampaignService;
 use Espo\ORM\EntityManager;
+use InvalidArgumentException;
 
 class PostSendSms implements Action
 {
@@ -21,7 +23,8 @@ class PostSendSms implements Action
         private ?SmsCampaignService $service = null,
         private ?EntityManager $entityManager = null,
         private ?Container $container = null,
-        private ?Acl $acl = null
+        private ?Acl $acl = null,
+        private ?User $user = null
     ) {}
 
     public function getService(): SmsCampaignService
@@ -42,7 +45,7 @@ class PostSendSms implements Action
         if ($acl !== null && !$acl->check('BidarSmsMessage', 'create')) throw new Forbidden('Access denied to send SMS.');
 
         $body = self::toArray($request->getParsedBody());
-        foreach (['templateId', 'phone', 'phoneNumber', 'recipient', 'contactId', 'opportunityId', 'message', 'body'] as $field) {
+        foreach (['templateId', 'phone', 'phoneNumber', 'recipient', 'contactId', 'opportunityId', 'message', 'body', 'scheduledAt'] as $field) {
             if (array_key_exists($field, $body) && $body[$field] !== null && !is_string($body[$field])) {
                 throw new BadRequest(sprintf('%s must be a string.', $field));
             }
@@ -103,6 +106,24 @@ class PostSendSms implements Action
                 $this->assertRelatedReadable($acl, 'Contact', $recipientContactId);
                 $this->assertRelatedReadable($acl, 'Opportunity', $recipientOpportunityId);
             }
+            $integration = $this->entityManager?->getEntityById('Integration', 'BidarSms');
+            $approvalThreshold = (int) ($integration?->get('bulkApprovalThreshold') ?? 10);
+            if ($integration?->get('bulkApprovalEnabled') === true && count($recipients) > $approvalThreshold) {
+                if ($this->entityManager === null || $this->user === null || $this->user->isSystem() || $acl === null || !$acl->checkScope('BidarSmsApproval', 'create')) {
+                    throw new Forbidden('Manager approval is required for this SMS campaign.');
+                }
+                $approval = $this->entityManager->getNewEntity('BidarSmsApproval');
+                if (!$acl->checkEntityCreate($approval)) throw new Forbidden('Access denied to queue SMS campaign for approval.');
+                $recipientsJson = json_encode($recipients, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                $approval->set('name', 'SMS campaign ' . gmdate('Y-m-d H:i:s'));
+                $approval->set('message', $message);
+                $approval->set('recipientsJson', $recipientsJson);
+                $approval->set('recipientCount', count($recipients));
+                $approval->set('requestedById', $this->user->getId());
+                $approval->set('status', 'pending');
+                $this->entityManager->saveEntity($approval);
+                return ResponseComposer::json(['success' => true, 'pendingApproval' => true, 'approvalId' => $approval->getId(), 'total' => count($recipients), 'sent' => 0]);
+            }
             return ResponseComposer::json($service->sendCampaign($recipients, $message, $variables));
         }
         if (is_array($recipients) && $recipients === [] && trim((string) ($body['phone'] ?? $body['phoneNumber'] ?? $body['recipient'] ?? '')) === '') {
@@ -121,6 +142,14 @@ class PostSendSms implements Action
             : null;
         $this->assertRelatedReadable($acl, 'Contact', $contactId);
         $this->assertRelatedReadable($acl, 'Opportunity', $opportunityId);
+        $scheduledAt = isset($body['scheduledAt']) ? trim((string) $body['scheduledAt']) : '';
+        if ($scheduledAt !== '') {
+            try {
+                return ResponseComposer::json($service->scheduleSms(trim($phone), $message, $scheduledAt, $contactId, $opportunityId));
+            } catch (InvalidArgumentException $error) {
+                throw new BadRequest($error->getMessage());
+            }
+        }
         return ResponseComposer::json($service->sendSms(trim($phone), $message, $contactId, $opportunityId));
     }
 

@@ -28,8 +28,15 @@ import { SalesFunnelChart } from '../features/dashboard/components/SalesFunnelCh
 import { LossReasonsWidget } from '../features/dashboard/components/LossReasonsWidget';
 import { TopSalesRepsWidget } from '../features/dashboard/components/TopSalesRepsWidget';
 import { LeadSourcesWidget } from '../features/dashboard/components/LeadSourcesWidget';
+import { LeadSourceSalesReport } from '../features/dashboard/components/LeadSourceSalesReport';
+import { LossReasonSalesReport } from '../features/dashboard/components/LossReasonSalesReport';
+import { jalaliDateToIsoDate } from '../lib/jalali';
+import { ActivityWorkingHoursReport } from '../features/dashboard/components/ActivityWorkingHoursReport';
+import { CareCardsAnalyticsReport } from '../features/dashboard/components/CareCardsAnalyticsReport';
+import { DealAnalyticsReports } from '../features/dashboard/components/DealAnalyticsReports';
 
 const REPORT_PERIODS = [
+  { id: 'current_year', label: 'سال جاری' },
   { id: 'current_month', label: 'ماه جاری' },
   { id: 'last_month', label: 'ماه گذشته' },
   { id: 'current_quarter', label: 'فصل جاری' },
@@ -37,10 +44,34 @@ const REPORT_PERIODS = [
 
 export const ReportsPage: React.FC = () => {
   const [period, setPeriod] = useState<string>('current_month');
+  const [indicatorMode, setIndicatorMode] = useState<'count' | 'amount'>('count');
+  const [showAllIndicators, setShowAllIndicators] = useState(false);
+  const [currencyCode, setCurrencyCode] = useState('');
+  const [assignedUserId, setAssignedUserId] = useState('');
+  const [teamId, setTeamId] = useState('');
+  const [pipelineId, setPipelineId] = useState('');
+  const [jalaliFrom, setJalaliFrom] = useState('');
+  const [jalaliTo, setJalaliTo] = useState('');
+  const { data: usersData } = useQuery<{ list: Array<{ id: string; name: string; userName?: string }> }>({
+    queryKey: ['report-users'], queryFn: () => apiClient.get('/User?maxSize=200&orderBy=name&order=asc'), staleTime: 1000 * 60 * 5,
+  });
+  const { data: teamsData } = useQuery<{ list: Array<{ id: string; name: string }> }>({
+    queryKey: ['report-teams'], queryFn: () => apiClient.get('/Team?maxSize=200&orderBy=name&order=asc'), staleTime: 1000 * 60 * 5,
+  });
+  const { data: pipelinesData } = useQuery<{ list: Array<{ id: string; name: string }> }>({
+    queryKey: ['report-pipelines'], queryFn: () => apiClient.get('/Pipeline?maxSize=200&orderBy=name&order=asc'), staleTime: 1000 * 60 * 5,
+  });
+  const { data: currenciesData } = useQuery<{ list: Array<{ id: string; code: string; name: string; isActive: boolean }> }>({
+    queryKey: ['currencies', 'active'], queryFn: () => apiClient.get('/BidarCurrency?maxSize=200'), staleTime: 1000 * 60 * 5,
+  });
+  const dateFrom = jalaliFrom ? jalaliDateToIsoDate(jalaliFrom) : null;
+  const dateTo = jalaliTo ? jalaliDateToIsoDate(jalaliTo) : null;
+  const invalidCustomRange = Boolean(jalaliFrom || jalaliTo) && (!jalaliFrom || !jalaliTo || !dateFrom || !dateTo || dateFrom > dateTo);
 
   const { data, isError, error, refetch, isFetching } = useQuery<DashboardSummary>({
-    queryKey: ['reports', 'summary', period],
-    queryFn: () => apiClient.get<DashboardSummary>('/BidarDashboard/summary', { params: { jalaliPeriod: period } }),
+    queryKey: ['reports', 'summary', period, currencyCode, assignedUserId, teamId, pipelineId, jalaliFrom, jalaliTo],
+    enabled: !invalidCustomRange,
+    queryFn: () => apiClient.get<DashboardSummary>('/BidarDashboard/summary', { params: { ...(dateFrom && dateTo ? { dateFrom, dateTo } : { jalaliPeriod: period }), ...(currencyCode ? { currencyCode } : {}), ...(assignedUserId ? { assignedUserId } : {}), ...(teamId ? { teamId } : {}), ...(pipelineId ? { pipelineId } : {}) } }),
   });
 
   const summary = data || {
@@ -58,12 +89,31 @@ export const ReportsPage: React.FC = () => {
     leadSourceBreakdown: [],
   };
 
+  const lostCount = (summary.lossReasonsBreakdown || []).reduce((total, item) => total + item.count, 0);
+  const lostAmount = (summary.lossReasonsBreakdown || []).reduce((total, item) => total + item.amount, 0);
+  const sourceTotal = (summary.leadSourceBreakdown || []).reduce((total, item) => total + item.count, 0);
+  const sourceAmount = (summary.leadSourceBreakdown || []).reduce((total, item) => total + item.amount, 0);
+  const indicators = [
+    { title: 'معاملات ورودی', value: summary.openCount + summary.wonCount + lostCount, amount: summary.openAmount + summary.wonAmount + lostAmount },
+    { title: 'فروش موفق', value: summary.wonCount, amount: summary.wonAmount },
+    { title: 'معاملات شکست خورده', value: lostCount, amount: lostAmount },
+    { title: 'نحوه پخش معاملات ورودی', value: sourceTotal, amount: sourceAmount },
+    { title: 'بهترین فروشنده‌ها', value: summary.topSalesReps?.length || 0, detail: summary.topSalesReps?.[0]?.userName || 'داده‌ای ثبت نشده' },
+    { title: 'اصلی‌ترین دلایل شکست', value: lostCount, detail: summary.lossReasonsBreakdown?.[0]?.label || 'دلیلی ثبت نشده' },
+    { title: 'معاملات ورودی در مراحل کاریز', value: summary.funnelStages?.length || 0, amount: summary.openAmount },
+    { title: 'نرخ و سرعت تبدیل', value: summary.conversionRate || 0, detail: `${toPersianDigits(summary.avgSalesCycleDays || 0)} روز میانگین` , suffix: '٪' },
+    { title: 'تعداد مشتری ناراضی از همکاران', value: null, detail: 'برای محاسبه به داده نظرسنجی نیاز است' },
+    { title: 'بهترین شیوه‌های آشنایی', value: summary.leadSourceBreakdown?.[0]?.count || 0, detail: summary.leadSourceBreakdown?.[0]?.label || 'منبعی ثبت نشده' },
+    { title: 'فعالیت‌های انجام شده', value: summary.completedActivitiesCount ?? null, detail: summary.completedActivitiesCount === undefined ? 'دادهٔ فعالیت تکمیل‌شده در دسترس نیست' : 'فعالیت‌های تکمیل‌شده در بازه' },
+    { title: 'فعال‌ترین همکاران', value: summary.activeActivityUsersCount ?? null, detail: summary.activeActivityUsersCount === undefined ? 'دادهٔ فعالیت همکاران در دسترس نیست' : 'همکار دارای فعالیت در بازه' },
+  ];
+
   const handleExportCsv = async () => {
     try {
       await downloadCsvBlob(
         '/BidarExport/Opportunity',
         `opportunities-${period}-${new Date().toISOString().slice(0, 10)}.csv`,
-        { params: { period } }
+        { params: { ...(dateFrom && dateTo ? { dateFrom, dateTo } : { period }), ...(currencyCode ? { currencyCode } : {}), ...(assignedUserId ? { assignedUserId } : {}), ...(pipelineId ? { pipelineId } : {}), ...(teamId ? { teamId } : {}) } }
       );
     } catch (err) {
       console.error('Failed to export reports CSV:', err);
@@ -89,6 +139,12 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">کارشناس گزارش<select aria-label="فیلتر کارشناس گزارش" value={assignedUserId} onChange={(event) => setAssignedUserId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه کاربران</option>{(usersData?.list || []).map((user) => <option key={user.id} value={user.id}>{user.name || user.userName || user.id}</option>)}</select></label>
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">گروه گزارش<select aria-label="فیلتر گروه گزارش" value={teamId} onChange={(event) => setTeamId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه گروه‌ها</option>{(teamsData?.list || []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">کاریز گزارش<select aria-label="فیلتر کاریز گزارش" value={pipelineId} onChange={(event) => setPipelineId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه فروش‌ها</option>{(pipelinesData?.list || []).map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}</select></label>
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">ارز گزارش<select aria-label="ارز گزارش" value={currencyCode} onChange={(event) => setCurrencyCode(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه ارزها</option>{(currenciesData?.list || []).filter((currency) => currency.isActive).map((currency) => <option key={currency.id} value={currency.code}>{currency.code} · {currency.name}</option>)}</select></label>
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">از تاریخ جلالی<input aria-label="شروع بازه جلالی گزارش" placeholder="۱۴۰۵/۰۱/۰۱" value={jalaliFrom} onChange={(event) => setJalaliFrom(event.target.value)} className="w-28 rounded-lg bg-white px-2 py-1" dir="ltr" /></label>
+          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">تا تاریخ جلالی<input aria-label="پایان بازه جلالی گزارش" placeholder="۱۴۰۵/۱۲/۲۹" value={jalaliTo} onChange={(event) => setJalaliTo(event.target.value)} className="w-28 rounded-lg bg-white px-2 py-1" dir="ltr" /></label>
           {/* Period Tabs */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-medium">
             {REPORT_PERIODS.map((p) => (
@@ -128,6 +184,33 @@ export const ReportsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {invalidCustomRange && <p role="alert" className="text-xs text-rose-700">برای بازهٔ دلخواه، تاریخ شروع و پایان معتبر را به شکل سال/ماه/روز جلالی وارد کنید.</p>}
+
+      <section id="reports-indicators" aria-label="نشانگر گزارش‌ها" className="space-y-3">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">نشانگر</h2>
+          <div className="flex gap-2">
+            <button type="button" aria-pressed={indicatorMode === 'count'} onClick={() => setIndicatorMode('count')} className="rounded-lg border px-3 py-1.5 text-xs">تعداد</button>
+            <button type="button" aria-pressed={indicatorMode === 'amount'} onClick={() => setIndicatorMode('amount')} className="rounded-lg border px-3 py-1.5 text-xs">مبلغ</button>
+            <button type="button" onClick={() => setShowAllIndicators((value) => !value)} className="rounded-lg border px-3 py-1.5 text-xs">{showAllIndicators ? 'کمتر' : 'بیشتر'}</button>
+          </div>
+        </header>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {indicators.slice(0, showAllIndicators ? 12 : 6).map((indicator) => (
+            <article key={indicator.title} className="rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900">
+              <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">{indicator.title}</h3>
+              <p className="mt-2 text-xl font-bold tabular-nums">{indicatorMode === 'amount' && indicator.amount !== undefined ? formatCurrency(indicator.amount) : indicator.value === null ? '—' : `${toPersianDigits(indicator.value)}${indicator.suffix || ''}`}</p>
+              {indicator.detail && <p className="mt-1 text-[11px] text-slate-500">{indicator.detail}</p>}
+              <a href={['اصلی‌ترین دلایل شکست', 'بهترین شیوه‌های آشنایی'].includes(indicator.title) ? '#reports-sales' : ['فعالیت‌های انجام شده', 'فعال‌ترین همکاران'].includes(indicator.title) ? '#reports-activities' : indicator.title === 'بهترین فروشنده‌ها' ? '#reports-cards' : '#reports-deals'} className="mt-2 inline-block text-xs text-emerald-700 hover:underline">نمودار کامل</a>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <nav aria-label="بخش‌های مرکز گزارش" className="flex flex-wrap gap-2 rounded-xl border bg-white p-2 dark:bg-slate-900">
+        {[['#reports-indicators', 'نشانگر'], ['#reports-deals', 'تحلیل معاملات'], ['#reports-sales', 'تحلیل فروش'], ['#reports-activities', 'تحلیل فعالیت‌ها'], ['#reports-cards', 'گزارشات کارت‌ها']].map(([href, label]) => <a key={href} href={href} className="rounded-lg border px-3 py-1.5 text-xs hover:bg-slate-50">{label}</a>)}
+      </nav>
 
       {isError && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
@@ -176,7 +259,7 @@ export const ReportsPage: React.FC = () => {
       </div>
 
       {/* Primary Analytics Grid: Funnel & Loss Reasons */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div id="reports-deals" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <SalesFunnelChart stages={summary.funnelStages} />
           <LossReasonsWidget reasons={summary.lossReasonsBreakdown} />
@@ -186,11 +269,18 @@ export const ReportsPage: React.FC = () => {
           <LeadSourcesWidget sources={summary.leadSourceBreakdown as any} />
         </div>
       </div>
+      <DealAnalyticsReports trend={summary.dealsTrend} velocity={summary.conversionVelocity} salesByProduct={summary.salesByProduct} />
 
       {/* Top Sales Reps Performance Table */}
       <div>
         <TopSalesRepsWidget reps={summary.topSalesReps as any} />
       </div>
+      <div id="reports-sales" className="space-y-6">
+        <LeadSourceSalesReport sources={summary.leadSourceBreakdown || []} timeBreakdown={summary.leadSourceTimeBreakdown || []} />
+        <LossReasonSalesReport analysis={summary.lossReasonAnalysis} analysisBySource={summary.lossReasonAnalysisBySource} />
+      </div>
+      <div id="reports-activities"><ActivityWorkingHoursReport byHour={summary.activitiesByWorkingHour} /></div>
+      <div id="reports-cards"><CareCardsAnalyticsReport filters={{ assignedUserId, teamId, dateFrom, dateTo }} /></div>
     </div>
   );
 };

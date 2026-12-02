@@ -1,0 +1,5 @@
+{
+  "fields": { "name": "نام نظرسنجی", "description": "توضیحات", "status": "وضعیت", "questions": "پرسش‌ها", "responseCount": "تعداد پاسخ" },
+  "options": { "status": { "Draft": "پیش‌نویس", "Active": "فعال", "Archived": "بایگانی‌شده" } },
+  "labels": { "Create": "ایجاد نظرسنجی", "Results": "نتیجه نظرسنجی" }
+}

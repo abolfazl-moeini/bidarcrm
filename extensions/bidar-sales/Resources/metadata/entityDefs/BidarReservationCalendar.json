@@ -1,0 +1,18 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 255 },
+    "startAt": { "type": "dateTime", "required": true },
+    "endAt": { "type": "dateTime", "required": true },
+    "bufferBeforeMinutes": { "type": "int", "min": 0, "max": 480, "default": 0 },
+    "bufferAfterMinutes": { "type": "int", "min": 0, "max": 480, "default": 0 },
+    "status": { "type": "enum", "options": ["Scheduled", "Cancelled", "Completed"], "required": true, "default": "Scheduled" },
+    "contactName": { "type": "varchar", "maxLength": 150 },
+    "contactPhone": { "type": "varchar", "maxLength": 60 },
+    "description": { "type": "text" },
+    "assignedUser": { "type": "link" },
+    "contact": { "type": "link" }
+  },
+  "links": { "assignedUser": { "type": "belongsTo", "entity": "User" }, "contact": { "type": "belongsTo", "entity": "Contact" } },
+  "collection": { "orderBy": "startAt", "order": "asc" },
+  "indexes": { "calendarSchedule": { "columns": ["assignedUserId", "startAt"] } }
+}

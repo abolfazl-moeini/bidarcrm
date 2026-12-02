@@ -1,5 +1,9 @@
 {
   "fields": {
+    "enabled": {
+      "type": "bool",
+      "default": false
+    },
     "webhookSecret": {
       "type": "password",
       "required": true

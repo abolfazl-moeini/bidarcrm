@@ -1,0 +1,14 @@
+{
+  "name": "بیدار | سامانه فروش",
+  "short_name": "بیدار",
+  "lang": "fa-IR",
+  "dir": "rtl",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#059669",
+  "icons": [
+    { "src": "/app/brand/bidar-logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

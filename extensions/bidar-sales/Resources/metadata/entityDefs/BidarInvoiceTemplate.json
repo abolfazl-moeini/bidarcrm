@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 120 },
+    "documentType": { "type": "enum", "options": ["Invoice", "Proforma"], "default": "Proforma", "required": true },
+    "accentColor": { "type": "varchar", "maxLength": 7, "default": "#047857" },
+    "fontFamily": { "type": "varchar", "maxLength": 80, "default": "Vazirmatn" },
+    "logoUrl": { "type": "url", "maxLength": 500 },
+    "sealUrl": { "type": "url", "maxLength": 500 },
+    "columns": { "type": "array", "default": ["name", "quantity", "unitPrice", "total"] }
+  },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

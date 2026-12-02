@@ -16,6 +16,8 @@ use Espo\Core\Select\SelectBuilderFactory;
 use Espo\Entities\User;
 use Espo\Modules\BidarIran\Support\PersianCsvExporter;
 use Espo\Modules\BidarSales\Support\PeriodResolver;
+use Espo\Modules\BidarSales\Services\ExportIdSelection;
+use Espo\Modules\BidarSales\Services\ContactRelatedExportService;
 use Espo\ORM\Entity;
 use Espo\ORM\EntityManager;
 
@@ -29,6 +31,9 @@ class BidarExportAction implements Action
         'Account',
         'Lead',
         'Task',
+        'BidarCareCard',
+        'BidarProduct',
+        'Note',
     ];
 
     private ?EntityManager $entityManager;
@@ -91,25 +96,60 @@ class BidarExportAction implements Action
                     ->getRDBRepository($entityType)
                     ->clone($query);
 
+                $selectedParam = method_exists($request, 'getQueryParam') ? $request->getQueryParam('ids') : null;
+                try { $selectedIds = (new ExportIdSelection())->parse($selectedParam); }
+                catch (\DomainException $exception) { throw new BadRequest($exception->getMessage()); }
+                if ($selectedIds !== null) $builder->where(['id' => $selectedIds]);
+
                 if ($entityType === 'Opportunity') {
-                    $periodParam = method_exists($request, 'getQueryParam') ? $request->getQueryParam('period') : null;
-                    $jalaliParam = method_exists($request, 'getQueryParam') ? $request->getQueryParam('jalaliPeriod') : null;
+                    $queryParam = fn (string $name): mixed => method_exists($request, 'getQueryParam') ? $request->getQueryParam($name) : null;
+
+                    $periodParam = $queryParam('period');
+                    $jalaliParam = $queryParam('jalaliPeriod');
                     $effectivePeriod = is_string($periodParam) && trim($periodParam) !== ''
                         ? trim($periodParam)
                         : (is_string($jalaliParam) ? trim($jalaliParam) : null);
+                    $periodWhere = [];
                     if ($effectivePeriod !== null && $effectivePeriod !== '') {
                         $range = (new PeriodResolver())->resolve($effectivePeriod, null, true);
-                        $periodWhere = [];
                         if (!empty($range['dateFrom'])) {
                             $periodWhere['createdAt>='] = $range['dateFrom'];
                         }
                         if (!empty($range['dateTo'])) {
                             $periodWhere['createdAt<='] = $range['dateTo'];
                         }
-                        if ($periodWhere !== []) {
-                            $builder->where($periodWhere);
-                        }
                     }
+
+                    // Explicit custom range takes precedence over a preset period.
+                    $dateFromParam = $queryParam('dateFrom');
+                    $dateToParam = $queryParam('dateTo');
+                    if (is_string($dateFromParam) && trim($dateFromParam) !== '') {
+                        $periodWhere['createdAt>='] = trim($dateFromParam);
+                    }
+                    if (is_string($dateToParam) && trim($dateToParam) !== '') {
+                        $periodWhere['createdAt<='] = (string) GetDashboardSummary::normalizeDateToBoundary(trim($dateToParam));
+                    }
+                    if ($periodWhere !== []) {
+                        $builder->where($periodWhere);
+                    }
+
+                    $assignedUserId = $queryParam('assignedUserId');
+                    if (is_string($assignedUserId) && trim($assignedUserId) !== '') {
+                        $builder->where(['assignedUserId' => trim($assignedUserId)]);
+                    }
+                    $pipelineId = $queryParam('pipelineId');
+                    if (is_string($pipelineId) && trim($pipelineId) !== '') {
+                        $builder->where(['pipelineId' => trim($pipelineId)]);
+                    }
+                    $currencyCode = $queryParam('currencyCode');
+                    if (is_string($currencyCode) && trim($currencyCode) !== '') {
+                        $builder->where(['currencyCode' => strtoupper(trim($currencyCode))]);
+                    }
+                    $teamId = $queryParam('teamId');
+                    if (is_string($teamId) && trim($teamId) !== '') {
+                        $builder->where(['teams.id' => trim($teamId)]);
+                    }
+
                     $builder->order('createdAt', 'DESC');
                 }
 
@@ -135,6 +175,18 @@ class BidarExportAction implements Action
 
         $forbiddenFields = $this->acl->getScopeForbiddenFieldList($entityType, 'read');
         [$headers, $rows, $dateColumns] = $this->mapEntitiesToCsvData($entityType, $entities, $forbiddenFields);
+        $includeActivitiesAndNotes = method_exists($request, 'getQueryParam')
+            && in_array($request->getQueryParam('includeActivitiesAndNotes'), ['1', 'true'], true);
+        if ($entityType === 'Contact' && $includeActivitiesAndNotes && $this->entityManager !== null && $this->acl !== null) {
+            $relatedExporter = new ContactRelatedExportService($this->entityManager, $this->acl);
+            $headers[] = 'فعالیت‌های مرتبط';
+            $headers[] = 'یادداشت‌های مرتبط';
+            foreach ($entities as $index => $contact) {
+                $related = $relatedExporter->collect($contact);
+                $rows[$index][] = $related['activities'];
+                $rows[$index][] = $related['notes'];
+            }
+        }
 
         $csvContent = PersianCsvExporter::export($headers, $rows, $dateColumns);
         $filename = strtolower($entityType) . '-export-' . date('Y-m-d') . '.csv';
@@ -206,6 +258,29 @@ class BidarExportAction implements Action
                 ['نوع والد', 'parentType', 'parent', false],
                 ['نام والد', 'parentName', 'parent', false],
                 ['مسئول', 'assignedUserName', 'assignedUser', false],
+                ['تاریخ ایجاد', 'createdAt', 'createdAt', true],
+            ],
+            'BidarProduct' => [
+                ['نام محصول', 'name', 'name', false],
+                ['کد محصول', 'sku', 'sku', false],
+                ['قیمت واحد', 'unitPrice', 'unitPrice', false],
+                ['دسته‌بندی', 'category', 'category', false],
+                ['فعال', 'isActive', 'isActive', false],
+            ],
+            'BidarCareCard' => [
+                ['عنوان کارت', 'name', 'name', false],
+                ['نوع', 'cardType', 'cardType', false],
+                ['وضعیت', 'status', 'status', false],
+                ['اولویت', 'priority', 'priority', false],
+                ['شرح', 'description', 'description', false],
+                ['مهلت', 'dateEnd', 'dateEnd', true],
+                ['مسئول', 'assignedUserName', 'assignedUser', false],
+            ],
+            'Note' => [
+                ['متن یادداشت', 'post', 'post', false],
+                ['نوع والد', 'parentType', 'parent', false],
+                ['نام والد', 'parentName', 'parent', false],
+                ['نویسنده', 'createdByName', 'createdBy', false],
                 ['تاریخ ایجاد', 'createdAt', 'createdAt', true],
             ],
             default => [],

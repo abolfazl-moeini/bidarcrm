@@ -122,12 +122,21 @@ try {
     // دریافت شناسه کاربر مدیر (Admin User)
     // =========================================================================
     $adminUserId = null;
+    $assigneeUserId = null;
     try {
         $userRepo = $em->getRepository('User');
-        $adminUser = $userRepo->where(['isAdmin' => true, 'deleted' => false])->findOne();
+        $adminUser = $userRepo->where(['type' => 'admin', 'deleted' => false])->findOne();
         if ($adminUser) {
             $adminUserId = $adminUser->getId();
             echo " کاربری مدیر پیدا شد: «{$adminUser->get('userName')}» (شناسه: {$adminUserId})\n\n";
+        }
+
+        // Demo sales user owns the seeded records so the sales-rep view is populated.
+        $demoUserName = getenv('BIDAR_DEMO_ASSIGNEE') ?: 'sales';
+        $demoUser = $userRepo->where(['userName' => $demoUserName, 'deleted' => false])->findOne();
+        $assigneeUserId = $demoUser?->getId() ?? $adminUserId;
+        if ($demoUser) {
+            echo " داده‌های نمونه به کاربر «{$demoUser->get('userName')}» اختصاص می‌یابند.\n\n";
         }
     } catch (\Throwable $e) {
         // Fallback if user table query fails
@@ -141,7 +150,7 @@ try {
         echo $msg . "\n";
     };
 
-    $summary = $seeder->seed($adminUserId, $logger);
+    $summary = $seeder->seed($assigneeUserId, $logger);
 
     echo "\n============================================================\n";
     echo "🎉 عملیات تزریق جامع داده‌های نمونه با موفقیت ۱۰۰٪ انجام شد!\n";

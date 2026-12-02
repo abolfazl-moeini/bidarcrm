@@ -39,6 +39,11 @@ class PeriodResolver
                     return JalaliHelper::getJalaliMonthRange($lastYear, $lastMonth);
                 })(),
                 'current_quarter' => JalaliHelper::getJalaliQuarterRange((int) ceil($jNow->getMonth() / 3), $jNow->getYear()),
+                'current_year' => (function () use ($jNow): array {
+                    $start = JalaliHelper::getJalaliMonthRange($jNow->getYear(), 1);
+                    $end = JalaliHelper::getJalaliMonthRange($jNow->getYear(), 12);
+                    return ['start' => $start['start'], 'end' => $end['end']];
+                })(),
                 default => null,
             };
 

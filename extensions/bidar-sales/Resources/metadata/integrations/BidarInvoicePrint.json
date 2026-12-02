@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "bordered": { "type": "bool", "default": true },
+    "orientation": { "type": "enum", "options": ["portrait", "landscape"], "default": "portrait" },
+    "numberPrefix": { "type": "varchar", "maxLength": 20 },
+    "nextNumber": { "type": "int", "default": 1, "min": 1 },
+    "releasedNumbers": { "type": "array", "default": [] }
+  }
+}

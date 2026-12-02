@@ -16,12 +16,24 @@ import { KanbanPage } from './pages/KanbanPage';
 import { DealDetailPage } from './pages/DealDetailPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { AccountsPage } from './pages/AccountsPage';
+import { ContactsAccountsDirectoryPage } from './pages/ContactsAccountsDirectoryPage';
 import { ActivitiesPage } from './pages/ActivitiesPage';
 import { LeadsPage } from './pages/LeadsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { PublicLeadCapturePage } from './pages/PublicLeadCapturePage';
+import { PublicSurveyPage } from './pages/PublicSurveyPage';
+import { PublicUserActivationPage } from './pages/PublicUserActivationPage';
+import { PublicWebformPage } from './pages/PublicWebformPage';
+import { EntityProfilePage } from './pages/EntityProfilePage';
+import { CareCardsPage } from './pages/CareCardsPage';
+import { NotesFeedPage } from './pages/NotesFeedPage';
 import { DealCreateModal } from './features/kanban/components/DealCreateModal';
 import { VoipCallToast } from './components/layout/VoipCallToast';
+import { ContactQuickCreateModal } from './features/contacts/components/ContactQuickCreateModal';
+import { AccountCreateModal } from './features/contacts/components/AccountCreateModal';
+import { ReservationsPage } from './pages/ReservationsPage';
+import { PublicReservationPage } from './pages/PublicReservationPage';
 
 export function normalizePath(pathname: string): string {
   if (!pathname) return '/dashboard';
@@ -49,6 +61,8 @@ export function normalizePath(pathname: string): string {
 export function AppContent(): React.JSX.Element {
   const { isAuthenticated, checkAuth } = useAuth();
   const [isNewDealModalOpen, setIsNewDealModalOpen] = useState(false);
+  const [quickCreate, setQuickCreate] = useState<'contact' | 'account' | null>(null);
+  const [focusCareCardCreate, setFocusCareCardCreate] = useState(false);
 
   // Non-blocking session verification on mount
   useEffect(() => {
@@ -97,11 +111,29 @@ export function AppContent(): React.JSX.Element {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  if (currentPath === '/lead-capture') {
+    return <PublicLeadCapturePage />;
+  }
+  const reservationMatch = currentPath.match(/^\/reserve\/([a-f\d]{64})$/i);
+  if (reservationMatch) return <PublicReservationPage token={reservationMatch[1]!} contactToken={typeof window === 'undefined' ? undefined : new URLSearchParams(window.location.search).get('contact') || undefined} />;
+  const surveyMatch = currentPath.match(/^\/survey\/([a-f\d]{64})$/i);
+  if (surveyMatch) return <PublicSurveyPage token={surveyMatch[1]!} />;
+  const userActivationMatch = currentPath.match(/^\/activate\/([a-z\d-]+)$/i);
+  if (userActivationMatch) return <PublicUserActivationPage invitationId={userActivationMatch[1]!} />;
+  const webformMatch = currentPath.match(/^\/webform\/([a-f\d]{64})$/i);
+  if (webformMatch) return <PublicWebformPage token={webformMatch[1]!} />;
+
   if (!isAuthenticated) {
     return <LoginPage />;
   }
 
   const renderContent = () => {
+    if (currentPath === '/reservations') return <ReservationsPage />;
+    const profileMatch = currentPath.match(/^\/(contacts|accounts)\/([^/]+)$/);
+    if (profileMatch) {
+      const entity = profileMatch[1] === 'accounts' ? 'Account' : 'Contact';
+      return <EntityProfilePage entity={entity} recordId={decodeURIComponent(profileMatch[2])} onBack={() => navigate(entity === 'Account' ? '/accounts' : '/contacts')} onOpenContact={(id) => navigate(`/contacts/${encodeURIComponent(id)}`)} onCreateDeal={(id) => navigate(`/deals/${encodeURIComponent(id)}`)} />;
+    }
     // Route matching table:
     // /deals/:id
     if (currentPath.startsWith('/deals/')) {
@@ -116,7 +148,11 @@ export function AppContent(): React.JSX.Element {
 
     // /contacts
     if (currentPath === '/contacts') {
-      return <ContactsPage />;
+      return <ContactsPage onSelectContact={(id) => navigate(`/contacts/${encodeURIComponent(id)}`)} />;
+    }
+
+    if (currentPath === '/directory') {
+      return <ContactsAccountsDirectoryPage onSelectContact={(id) => navigate(`/contacts/${encodeURIComponent(id)}`)} onSelectAccount={(id) => navigate(`/accounts/${encodeURIComponent(id)}`)} />;
     }
 
     // /leads
@@ -124,9 +160,12 @@ export function AppContent(): React.JSX.Element {
       return <LeadsPage onSelectDeal={(id) => navigate(`/deals/${id}`)} />;
     }
 
+    if (currentPath === '/cards') return <CareCardsPage focusCreate={focusCareCardCreate} onFocusHandled={() => setFocusCareCardCreate(false)} />;
+    if (currentPath === '/notes') return <NotesFeedPage />;
+
     // /accounts
     if (currentPath === '/accounts') {
-      return <AccountsPage />;
+      return <AccountsPage onSelectAccount={(id) => navigate(`/accounts/${encodeURIComponent(id)}`)} />;
     }
 
     // /activities or /calendar
@@ -160,6 +199,9 @@ export function AppContent(): React.JSX.Element {
         currentPath={currentPath}
         onNavigate={navigate}
         onNewDeal={() => setIsNewDealModalOpen(true)}
+        onNewContact={() => setQuickCreate('contact')}
+        onNewAccount={() => setQuickCreate('account')}
+        onNewCareCard={() => { setFocusCareCardCreate(true); navigate('/cards'); }}
         onSearch={handleSearch}
       >
         {renderContent()}
@@ -179,6 +221,8 @@ export function AppContent(): React.JSX.Element {
           }
         }}
       />
+      <ContactQuickCreateModal isOpen={quickCreate === 'contact'} onClose={() => setQuickCreate(null)} />
+      <AccountCreateModal isOpen={quickCreate === 'account'} onClose={() => setQuickCreate(null)} />
     </>
   );
 }

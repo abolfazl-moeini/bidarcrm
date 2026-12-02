@@ -1,0 +1,25 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 150 },
+    "documentType": { "type": "enum", "options": ["Proforma", "Invoice"], "default": "Proforma", "required": true, "readOnly": true },
+    "number": { "type": "int", "readOnly": true },
+    "numberLabel": { "type": "varchar", "maxLength": 40, "readOnly": true },
+    "subtotal": { "type": "currency", "min": 0, "readOnly": true },
+    "globalDiscount": { "type": "currency", "min": 0, "default": 0, "readOnly": true },
+    "customerDiscount": { "type": "currency", "min": 0, "default": 0, "readOnly": true },
+    "customerDiscountPercent": { "type": "float", "min": 0, "max": 100, "default": 0, "readOnly": true },
+    "taxPercent": { "type": "float", "min": 0, "max": 100, "default": 0, "readOnly": true },
+    "taxableAmount": { "type": "currency", "min": 0, "readOnly": true },
+    "taxAmount": { "type": "currency", "min": 0, "readOnly": true },
+    "total": { "type": "currency", "min": 0, "readOnly": true },
+    "status": { "type": "enum", "options": ["Draft", "Issued", "Paid", "Cancelled"], "default": "Draft", "readOnly": true },
+    "opportunity": { "type": "link", "required": true },
+    "assignedUser": { "type": "link" },
+    "assignedUserId": { "type": "varchar", "maxLength": 24 }
+  },
+  "links": {
+    "opportunity": { "type": "belongsTo", "entity": "Opportunity" },
+    "assignedUser": { "type": "belongsTo", "entity": "User" }
+  },
+  "collection": { "orderBy": "name", "order": "asc" }
+}

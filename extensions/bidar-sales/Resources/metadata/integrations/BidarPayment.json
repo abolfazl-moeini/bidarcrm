@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "followUpEnabled": { "type": "bool", "default": false },
+    "followUpDays": { "type": "int", "default": 3, "min": 1, "max": 30 },
+    "smsReminderEnabled": { "type": "bool", "default": false },
+    "smsReminderDays": { "type": "int", "default": 1, "min": 0, "max": 30 },
+    "smsReminderTemplate": { "type": "text", "maxLength": 500 },
+    "gatewayEnabled": { "type": "bool", "default": false },
+    "zarinpalMerchantId": { "type": "varchar", "maxLength": 36 },
+    "callbackUrl": { "type": "url", "maxLength": 255 }
+  }
+}

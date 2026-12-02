@@ -1,0 +1,11 @@
+{
+  "scopeNames": { "singular": "ارز", "plural": "ارزها" },
+  "fieldLabels": {
+    "name": "نام ارز",
+    "code": "کد ایزو",
+    "exchangeRate": "نرخ نسبت به ارز مبنا",
+    "precision": "تعداد رقم اعشار",
+    "isBase": "ارز مبنا",
+    "isActive": "فعال"
+  }
+}

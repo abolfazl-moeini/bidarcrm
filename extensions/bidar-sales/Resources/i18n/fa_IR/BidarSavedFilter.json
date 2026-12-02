@@ -1,0 +1,12 @@
+{
+  "scopeNames": { "singular": "فیلتر ذخیره‌شده", "plural": "فیلترهای ذخیره‌شده" },
+  "fieldLabels": {
+    "name": "نام فیلتر",
+    "entityType": "بخش",
+    "logicalOperator": "ترکیب شرط‌ها",
+    "rules": "شرط‌ها",
+    "columns": "ستون‌های نمایش",
+    "shareLevel": "اشتراک‌گذاری",
+    "ownerId": "مالک"
+  }
+}

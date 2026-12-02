@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 180 },
+    "tokenHash": { "type": "varchar", "required": true, "readOnly": true, "maxLength": 64 },
+    "expiresAt": { "type": "datetime" },
+    "usedAt": { "type": "datetime", "readOnly": true }
+  },
+  "links": {
+    "survey": { "type": "belongsTo", "entity": "BidarSurvey", "required": true },
+    "contact": { "type": "belongsTo", "entity": "Contact", "required": true },
+    "response": { "type": "belongsTo", "entity": "BidarSurveyResponse" }
+  }
+}

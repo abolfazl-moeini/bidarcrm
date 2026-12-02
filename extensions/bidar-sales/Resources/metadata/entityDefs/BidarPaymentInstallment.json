@@ -1,0 +1,21 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 150 },
+    "amount": { "type": "currency", "required": true, "min": 1 },
+    "dueDate": { "type": "date", "required": true },
+    "status": { "type": "enum", "options": ["Pending", "Paid", "Overdue", "Cancelled"], "default": "Pending", "readOnly": true },
+    "paymentUrl": { "type": "url", "readOnly": true },
+    "paidAt": { "type": "datetime", "readOnly": true },
+    "followUpActivityCreatedAt": { "type": "datetime", "readOnly": true },
+    "reminderSentAt": { "type": "datetime", "readOnly": true },
+    "opportunity": { "type": "link", "required": true },
+    "invoiceDocument": { "type": "link" },
+    "assignedUser": { "type": "link" },
+    "assignedUserId": { "type": "varchar", "maxLength": 24 }
+  },
+  "links": {
+    "opportunity": { "type": "belongsTo", "entity": "Opportunity" },
+    "invoiceDocument": { "type": "belongsTo", "entity": "BidarInvoiceDocument" },
+    "assignedUser": { "type": "belongsTo", "entity": "User" }
+  }
+}

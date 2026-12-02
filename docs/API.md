@@ -24,7 +24,7 @@
 #### الف) کلید اختصاصی API کاربر (توصیه‌شده برای وب‌سایت‌ها و افزونه‌ها)
 کلید را در هدر درخواست ارسال فرمایید:
 ```http
-X-Api-Key: bdr_live_7a9c8e1f0b2d4e6a8c0e2f4a6b8d0e2f4a6b8d0e2f4a6b8d
+X-Api-Key: <YOUR_API_KEY>
 Accept: application/json
 Content-Type: application/json
 ```
@@ -416,6 +416,8 @@ Content-Disposition: attachment; filename="opportunity-export-2026-11-23.csv"
 | **`500 Internal Error`**| خطای داخلی سرور | خطای پیش‌بینی نشده در سرور یا پایگاه داده رخ داده است. |
 
 ---
+
+> **اتصال وردپرس:** راهنمای نصب و استفاده از پلاگین `Bidar Connect` (فاز ۱: تست اتصال و ارسال سرنخ آزمایشی) در [docs/connectors/wordpress.md](connectors/wordpress.md) آمده است.
 
 > **پشتیبانی فنی و گزارش بازخورد:**  
 > کلیه بخش‌های معماری REST API بیدار تحت نظارت مهندسی سیستم‌های توزیع‌شده طراحی و تست شده‌اند و به طور کامل با ابزارهای استاندارد تست و خودکارسازی سازگار می‌باشند.

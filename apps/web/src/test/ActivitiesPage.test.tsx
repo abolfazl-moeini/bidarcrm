@@ -7,6 +7,7 @@ import { ActivityItemRow } from '../features/activities/components/ActivityItemR
 import { JalaliCalendarView } from '../features/activities/components/JalaliCalendarView';
 import { ActivityCreateModal } from '../features/activities/components/ActivityCreateModal';
 import { TaskKanbanBoard } from '../features/activities/components/TaskKanbanBoard';
+import { WeeklyActivityView } from '../features/activities/components/WeeklyActivityView';
 import { apiClient } from '../lib/api-client';
 import { Task } from '../types/espocrm';
 
@@ -57,6 +58,15 @@ describe('Activities & Jalali Calendar Management', () => {
       contactName: 'سارا کاظمی',
     },
   ];
+
+  it('renders activities in hourly slots across the Persian week', () => {
+    const onSelectActivity = vi.fn();
+    render(<WeeklyActivityView activities={[{ ...mockTasks[0]!, dateStart: '2026-11-30 10:00:00' }]} anchorDate={new Date(2026, 10, 30)} onSelectActivity={onSelectActivity} />);
+    const slot = screen.getByTestId('weekly-slot-2026-11-30-10');
+    fireEvent.click(screen.getByRole('button', { name: 'تماس با مدیر خرید پتروشیمی' }));
+    expect(slot).toContainElement(screen.getByRole('button', { name: 'تماس با مدیر خرید پتروشیمی' }));
+    expect(onSelectActivity).toHaveBeenCalled();
+  });
 
   describe('ActivityItemRow Component', () => {
     it('renders with .bidar-activity-row, shows details, and allows completion with next follow-up action', async () => {
@@ -209,6 +219,19 @@ describe('Activities & Jalali Calendar Management', () => {
       expect(reopenedInput.value).toBe('');
       expect(screen.queryByText(/عنوان فعالیت الزامی است/i)).not.toBeInTheDocument();
     });
+
+    it('creates a recurring task series at the selected day interval', async () => {
+      const post = vi.spyOn(apiClient, 'post').mockImplementation(async (_url: string, body?: unknown) => ({ id: `task-${(body as { dateEnd: string }).dateEnd}`, ...(body as object) }));
+      render(<ActivityCreateModal isOpen onClose={vi.fn()} />);
+      fireEvent.change(screen.getByPlaceholderText(/عنوان کار یا فعالیت/i), { target: { value: 'پیگیری دوره‌ای' } });
+      fireEvent.change(screen.getByLabelText('تکرار فعالیت'), { target: { value: '7' } });
+      fireEvent.change(screen.getByLabelText('تعداد تکرار'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: /ثبت فعالیت|ذخیره/i }));
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+      const dates = post.mock.calls.map((call) => (call[1] as { dateEnd: string }).dateEnd);
+      expect(new Date(`${dates[1]!.slice(0, 10)}T00:00:00Z`).getTime() - new Date(`${dates[0]!.slice(0, 10)}T00:00:00Z`).getTime()).toBe(7 * 86400000);
+      expect(new Date(`${dates[2]!.slice(0, 10)}T00:00:00Z`).getTime() - new Date(`${dates[1]!.slice(0, 10)}T00:00:00Z`).getTime()).toBe(7 * 86400000);
+    });
   });
 
   describe('TaskKanbanBoard Component & Drag-and-Drop', () => {
@@ -271,6 +294,21 @@ describe('Activities & Jalali Calendar Management', () => {
   });
 
   describe('ActivitiesPage Integration', () => {
+    it('filters activities by type and clears advanced filters', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/Task')) return { list: [{ id: 'task-filter', name: 'کار پیگیری', status: 'Not Started', dateEnd: '2026-11-23' }] };
+        if (url.startsWith('/Call')) return { list: [{ id: 'call-filter', name: 'تماس پیگیری', status: 'Planned', dateStart: '2026-11-23' }] };
+        return { list: [] };
+      });
+      renderWithClient(<ActivitiesPage />);
+      await screen.findByText('تماس پیگیری');
+      fireEvent.change(screen.getByLabelText('فیلتر نوع فعالیت'), { target: { value: 'Call' } });
+      expect(screen.getByText('تماس پیگیری')).toBeInTheDocument();
+      expect(screen.queryByText('کار پیگیری')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'حذف فیلترها' }));
+      expect(screen.getByText('کار پیگیری')).toBeInTheDocument();
+    });
+
     it('renders list view, toggles task completion with PATCH, and switches to Jalali calendar view', async () => {
       vi.spyOn(apiClient, 'get').mockResolvedValue({
         list: mockTasks,

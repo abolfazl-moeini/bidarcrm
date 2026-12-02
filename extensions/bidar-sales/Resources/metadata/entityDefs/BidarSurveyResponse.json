@@ -1,0 +1,16 @@
+{
+  "fields": {
+    "name": { "type": "varchar", "required": true, "maxLength": 180 },
+    "answers": { "type": "jsonArray", "required": true, "default": [] },
+    "score": { "type": "float", "min": 0 },
+    "maxScore": { "type": "float", "min": 0 },
+    "percentage": { "type": "float", "min": 0, "max": 100 },
+    "submittedAt": { "type": "datetime", "readOnly": true }
+  },
+  "links": {
+    "survey": { "type": "belongsTo", "entity": "BidarSurvey", "required": true },
+    "contact": { "type": "belongsTo", "entity": "Contact", "required": true },
+    "invitation": { "type": "belongsTo", "entity": "BidarSurveyInvitation", "required": true }
+  },
+  "collection": { "orderBy": "submittedAt", "order": "desc" }
+}

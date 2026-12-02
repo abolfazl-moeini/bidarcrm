@@ -28,11 +28,13 @@
     },
     "isActive": {
       "type": "bool",
-      "default": true
+      "default": true,
+      "readOnly": true
     },
     "expiresAt": {
       "type": "datetime",
-      "hasSeconds": true
+      "hasSeconds": true,
+      "readOnly": true
     },
     "lastUsedAt": {
       "type": "datetime",
@@ -41,7 +43,8 @@
     },
     "allowedIpList": {
       "type": "array",
-      "default": []
+      "default": [],
+      "readOnly": true
     },
     "revokedAt": {
       "type": "datetime",

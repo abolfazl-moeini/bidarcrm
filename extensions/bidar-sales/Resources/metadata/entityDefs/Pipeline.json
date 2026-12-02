@@ -1,0 +1,9 @@
+{
+  "fields": {
+    "globalStaleDays": {
+      "type": "int",
+      "min": 1,
+      "default": null
+    }
+  }
+}

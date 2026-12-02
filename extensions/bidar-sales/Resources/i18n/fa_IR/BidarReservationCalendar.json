@@ -1,0 +1,5 @@
+{
+  "scopeNames": { "BidarReservationCalendar": "رزروها" },
+  "fieldLabels": { "name": "عنوان رزرو", "startAt": "شروع", "endAt": "پایان", "status": "وضعیت", "contactName": "نام مراجعه‌کننده", "contactPhone": "تلفن", "assignedUser": "مسئول", "description": "توضیحات" },
+  "options": { "status": { "Scheduled": "برنامه‌ریزی‌شده", "Cancelled": "لغوشده", "Completed": "انجام‌شده" } }
+}

@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "name": "نام خط پیامک",
+    "provider": "سرویس‌دهنده",
+    "apiKey": "کلید API",
+    "senderLine": "شماره ارسال",
+    "isDefault": "خط پیش‌فرض"
+  },
+  "options": {
+    "provider": { "Kavenegar": "کاوه‌نگار" }
+  }
+}

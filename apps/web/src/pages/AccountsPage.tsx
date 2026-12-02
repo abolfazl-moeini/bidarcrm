@@ -21,6 +21,7 @@ import {
   Download,
   Tag,
   MessageSquare,
+  Pin,
 } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import { downloadCsvBlob, safeExternalUrl } from '../lib/url';
@@ -29,8 +30,11 @@ import { Account, EspoListResponse } from '../types/espocrm';
 import { toPersianDigits } from '../lib/currency';
 import { formatJalaliDate } from '../lib/jalali';
 import { formatIranPhone } from '../lib/iran-format';
+import { isItemPinned, togglePinItem } from '../lib/pinned';
 import { AccountCreateModal } from '../features/contacts/components/AccountCreateModal';
 import { SmsModal } from '../components/common/SmsModal';
+import { SavedFiltersPanel } from '../features/saved-filters/SavedFiltersPanel';
+import { matchesSavedWhere, SavedWhere } from '../features/saved-filters/matchesSavedWhere';
 
 const CUSTOMER_GROUPS = [
   { id: '', label: 'همه شرکت‌ها' },
@@ -49,12 +53,16 @@ const GROUP_LABELS: Record<string, string> = {
   FirstPurchase: 'خرید اول',
 };
 
-export const AccountsPage: React.FC = () => {
+export const AccountsPage: React.FC<{ onSelectAccount?: (id: string) => void }> = ({ onSelectAccount }) => {
+  const [, setPinRevision] = useState(0);
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('');
+  const [selectedLetter, setSelectedLetter] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [smsTarget, setSmsTarget] = useState<{ phone: string; name: string } | null>(null);
+  const [savedWhere, setSavedWhere] = useState<SavedWhere>();
+  const [savedColumns, setSavedColumns] = useState<string[]>();
 
   const { data, isLoading, refetch } = useQuery<EspoListResponse<Account>>({
     queryKey: queryKeys.accounts.lists(),
@@ -74,18 +82,17 @@ export const AccountsPage: React.FC = () => {
       list = list.filter((acc) => acc.customerGroups?.includes(selectedGroup));
     }
 
-    if (!searchQuery.trim()) return list;
     const q = searchQuery.trim().toLowerCase();
     return list.filter((acc) => {
-      return (
+      return matchesSavedWhere(acc as unknown as Record<string, unknown>, savedWhere) && (!selectedLetter || acc.name?.startsWith(selectedLetter)) && (!q || (
         acc.name?.toLowerCase().includes(q) ||
         acc.phoneNumber?.toLowerCase().includes(q) ||
         acc.emailAddress?.toLowerCase().includes(q) ||
         acc.industry?.toLowerCase().includes(q) ||
         acc.nationalId?.includes(q)
-      );
+      ));
     });
-  }, [accounts, searchQuery, selectedGroup]);
+  }, [accounts, searchQuery, selectedGroup, selectedLetter, savedWhere]);
 
   const handleExportCsv = async () => {
     try {
@@ -131,6 +138,13 @@ export const AccountsPage: React.FC = () => {
               <Users className="w-3.5 h-3.5" />
               <span>اشخاص</span>
             </a>
+            <a
+              href="/directory"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-lg transition"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>اشخاص و شرکت‌ها</span>
+            </a>
             <button
               type="button"
               className="flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-lg shadow-sm cursor-pointer font-semibold"
@@ -170,6 +184,13 @@ export const AccountsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <div aria-label="فیلتر الفبایی شرکت‌ها" className="flex flex-wrap gap-1">
+        <button type="button" aria-pressed={!selectedLetter} onClick={() => setSelectedLetter('')} className={`rounded px-2 py-1 text-xs ${!selectedLetter ? 'bg-emerald-600 text-white' : 'border'}`}>همه</button>
+        {'اآبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی'.split('').map((letter) => <button key={letter} type="button" aria-pressed={selectedLetter === letter} onClick={() => setSelectedLetter(letter)} className={`rounded px-2 py-1 text-xs ${selectedLetter === letter ? 'bg-emerald-600 text-white' : 'border'}`}>{letter}</button>)}
+      </div>
+
+      <SavedFiltersPanel entityType="Account" onApply={(where, columns) => { setSavedWhere(where); setSavedColumns(columns); }} />
 
       {/* Customer Groups Filter Bar (GAP-05) */}
       <div className="flex flex-wrap min-h-fit overflow-visible items-center gap-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-2.5 rounded-2xl shadow-sm">
@@ -224,18 +245,20 @@ export const AccountsPage: React.FC = () => {
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-xs font-semibold select-none">
                 <th className="py-3 px-4 font-vazirmatn">نام شرکت</th>
-                <th className="py-3 px-4 font-vazirmatn">صنعت / حوزه فعالیت</th>
+                {(!savedColumns || savedColumns.includes('industry')) && <th className="py-3 px-4 font-vazirmatn">صنعت / حوزه فعالیت</th>}
                 <th className="py-3 px-4 font-vazirmatn">گروه‌بندی</th>
-                <th className="py-3 px-4 font-vazirmatn">شماره تماس</th>
+                {(!savedColumns || savedColumns.includes('phoneNumber')) && <th className="py-3 px-4 font-vazirmatn">شماره تماس</th>}
                 <th className="py-3 px-4 font-vazirmatn">شناسه ملی</th>
-                <th className="py-3 px-4 font-vazirmatn">وب‌سایت</th>
-                <th className="py-3 px-4 font-vazirmatn">تاریخ ثبت</th>
+                {(!savedColumns || savedColumns.includes('website')) && <th className="py-3 px-4 font-vazirmatn">وب‌سایت</th>}
+                {(!savedColumns || savedColumns.includes('createdAt')) && <th className="py-3 px-4 font-vazirmatn">تاریخ ثبت</th>}
+                <th className="py-3 px-4 text-center font-vazirmatn">سنجاق</th>
                 <th className="py-3 px-4 text-center font-vazirmatn">عملیات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 text-xs text-slate-800 dark:text-slate-200">
               {filteredAccounts.map((acc) => {
                 const jalaliDate = acc.createdAt ? formatJalaliDate(acc.createdAt) : '—';
+                const pinned = isItemPinned(acc.id);
                 return (
                   <tr
                     key={acc.id}
@@ -246,10 +269,10 @@ export const AccountsPage: React.FC = () => {
                         <div className="w-8 h-8 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
                           {acc.name?.charAt(0) || <Building2 className="w-4 h-4" />}
                         </div>
-                        <span>{acc.name}</span>
+                        <button type="button" onClick={() => onSelectAccount?.(acc.id)} className="text-right hover:text-emerald-700">{acc.name}</button>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
+                    {(!savedColumns || savedColumns.includes('industry')) && <td className="py-3.5 px-4 text-slate-600 dark:text-slate-400">
                       {acc.industry ? (
                         <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md text-[11px] whitespace-nowrap inline-flex items-center shrink-0">
                           {acc.industry}
@@ -257,7 +280,7 @@ export const AccountsPage: React.FC = () => {
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
-                    </td>
+                    </td>}
                     {/* Groups */}
                     <td className="py-3.5 px-4">
                       {acc.customerGroups && acc.customerGroups.length > 0 ? (
@@ -275,7 +298,7 @@ export const AccountsPage: React.FC = () => {
                         <span className="text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    {(!savedColumns || savedColumns.includes('phoneNumber')) && <td className="py-3.5 px-4">
                       {acc.phoneNumber ? (
                         <a
                           href={`tel:${acc.phoneNumber}`}
@@ -288,12 +311,12 @@ export const AccountsPage: React.FC = () => {
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
-                    </td>
+                    </td>}
                     {/* Iranian National ID */}
                     <td className="py-3.5 px-4 font-sans tabular-nums text-[11px] text-slate-600 dark:text-slate-400">
                       {acc.nationalId ? toPersianDigits(acc.nationalId) : '—'}
                     </td>
-                    <td className="py-3.5 px-4">
+                    {(!savedColumns || savedColumns.includes('website')) && <td className="py-3.5 px-4">
                       {(() => {
                         const safeHref = safeExternalUrl(acc.website);
                         if (safeHref) {
@@ -319,13 +342,14 @@ export const AccountsPage: React.FC = () => {
                         }
                         return <span className="text-slate-400">—</span>;
                       })()}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">
+                    </td>}
+                    {(!savedColumns || savedColumns.includes('createdAt')) && <td className="py-3.5 px-4 text-slate-500 dark:text-slate-400">
                       <div className="flex items-center gap-1.5 font-sans tabular-nums text-[11px]" dir="ltr">
                         <Calendar className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
                         <span>{jalaliDate}</span>
                       </div>
-                    </td>
+                    </td>}
+                    <td className="py-3.5 px-4 text-center"><button type="button" aria-label={`${pinned ? 'برداشتن سنجاق' : 'سنجاق کردن'} ${acc.name}`} onClick={(event) => { event.stopPropagation(); togglePinItem({ id: acc.id, type: 'account', title: acc.name, url: `/accounts/${acc.id}` }); setPinRevision((value) => value + 1); }} className={pinned ? 'rounded-lg bg-amber-100 p-2 text-amber-700' : 'rounded-lg p-2 text-slate-400 hover:text-amber-600'}><Pin size={14} fill={pinned ? 'currentColor' : 'none'} /></button></td>
                     {/* Actions */}
                     <td className="py-3.5 px-4 text-center">
                       {acc.phoneNumber && (
@@ -350,7 +374,7 @@ export const AccountsPage: React.FC = () => {
 
               {filteredAccounts.length === 0 && !isLoading && (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400 dark:text-slate-500 text-xs">
+                  <td colSpan={9} className="py-12 text-center text-slate-400 dark:text-slate-500 text-xs">
                     شرکتی یافت نشد.
                   </td>
                 </tr>

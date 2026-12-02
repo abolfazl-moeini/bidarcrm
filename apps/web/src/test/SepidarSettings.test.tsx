@@ -1,0 +1,6 @@
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {apiClient} from '../lib/api-client';
+import {SepidarSettings} from '../features/settings/SepidarSettings';
+
+describe('SepidarSettings',()=>{afterEach(()=>vi.restoreAllMocks());it('loads masked password settings and saves the replacement write-only',async()=>{vi.spyOn(apiClient,'get').mockResolvedValue({enabled:false,host:'',port:8080,username:'',endpointPath:'api/stock/{sku}',skuField:'ItemCode',quantityField:'OnHand',minimumField:'',hasPassword:true,passwordMasked:'••••••••'});const post=vi.spyOn(apiClient,'post').mockResolvedValue({success:true,hasPassword:true,passwordMasked:'••••••••'});render(<SepidarSettings/>);expect(await screen.findByPlaceholderText('••••••••')).toBeInTheDocument();fireEvent.change(screen.getByLabelText('نشانی IPv4 خصوصی ERP'),{target:{value:'192.168.1.20'}});fireEvent.change(screen.getByLabelText('رمز اتصال سپیدار'),{target:{value:'new-secret'}});fireEvent.click(screen.getByRole('button',{name:'ذخیره اتصال سپیدار'}));await waitFor(()=>expect(post).toHaveBeenCalledWith('/BidarSepidar/settings',expect.objectContaining({host:'192.168.1.20',password:'new-secret'})));expect(await screen.findByRole('status')).toHaveTextContent('تنظیمات ذخیره شد.');});});

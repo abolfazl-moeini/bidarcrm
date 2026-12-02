@@ -27,6 +27,46 @@ use PHPUnit\Framework\TestCase;
 
 class DashboardSummaryServiceTest extends TestCase
 {
+    public function testSummaryIncludesCompletedActivityAndWorkingHourAggregates(): void
+    {
+        $summary = (new DashboardSummaryService())->calculateSummary([], [
+            ['status' => 'Completed', 'dateStart' => '2026-11-30 09:15:00', 'assignedUserId' => 'user-a', 'type' => 'Task'],
+            ['status' => 'Held', 'dateStart' => '2026-11-30 09:45:00', 'assignedUserId' => 'user-a', 'type' => 'Call'],
+            ['status' => 'Completed', 'dateStart' => '2026-11-30 14:00:00', 'assignedUserId' => 'user-b', 'type' => 'Meeting'],
+            ['status' => 'Not Started', 'dateStart' => '2026-11-30 08:00:00', 'assignedUserId' => 'user-c', 'type' => 'Task'],
+        ], []);
+
+        self::assertSame(3, $summary['completedActivitiesCount']);
+        self::assertSame(2, $summary['activeActivityUsersCount']);
+        self::assertSame([9 => 2, 14 => 1], $summary['activitiesByWorkingHour']);
+    }
+
+    public function testActivityTeamFilterDoesNotLeakAcrossTeams(): void
+    {
+        $activities = [
+            ['id' => 'allowed', 'teamIds' => ['team-a']],
+            ['id' => 'other', 'teamIds' => ['team-b']],
+            ['id' => 'unassigned', 'teamIds' => []],
+        ];
+        self::assertSame([['id' => 'allowed', 'teamIds' => ['team-a']]], (new DashboardSummaryService())->filterActivitiesByTeam($activities, 'team-a'));
+        self::assertSame($activities, (new DashboardSummaryService())->filterActivitiesByTeam($activities, null));
+    }
+
+    public function testSummaryBuildsMonthlyDealTrendsProductSalesAndWonLostVelocity(): void
+    {
+        $summary = (new DashboardSummaryService())->calculateSummary([
+            ['id' => 'won-1', 'stage' => 'Closed Won', 'amount' => 60, 'createdAt' => '2026-03-21 10:00:00', 'closeDate' => '2026-03-26', 'productNames' => ['A', 'B'], 'productAmounts' => ['A' => 40, 'B' => 20]],
+            ['id' => 'lost-1', 'stage' => 'Closed Lost', 'amount' => 30, 'createdAt' => '2026-03-21 12:00:00', 'closeDate' => '2026-03-24'],
+        ], [], []);
+
+        self::assertSame(2, $summary['dealsTrend'][0]['createdCount']);
+        self::assertSame(1, $summary['dealsTrend'][0]['wonCount']);
+        self::assertSame(1, $summary['dealsTrend'][0]['lostCount']);
+        self::assertSame(40.0, $summary['salesByProduct'][0]['amount']);
+        self::assertSame(5.0, $summary['conversionVelocity']['wonAverageDays']);
+        self::assertSame(3.0, $summary['conversionVelocity']['lostAverageDays']);
+    }
+
     private DashboardSummaryService $service;
     private bool $goalRepositoryAccessed = false;
     private array $dashboardQueryReads = [];
@@ -34,6 +74,40 @@ class DashboardSummaryServiceTest extends TestCase
     protected function setUp(): void
     {
         $this->service = new DashboardSummaryService();
+    }
+
+    public function testLossReasonAnalysisGroupsByAllFiveAxes(): void
+    {
+        $deals = [
+            ['stage' => 'Closed Lost', 'mappedStatus' => 'Lost', 'lossReason' => 'PriceTooHigh', 'lossReasonLabel' => 'قیمت بالا', 'assignedUserName' => 'سارا', 'stageName' => 'مذاکره', 'productNames' => ['محصول الف'], 'createdAt' => '2026-03-21 10:00:00', 'amount' => 120],
+            ['stage' => 'Closed Lost', 'mappedStatus' => 'Lost', 'lossReason' => 'NoBudget', 'lossReasonLabel' => 'نبود بودجه', 'assignedUserName' => 'سارا', 'stageName' => 'مذاکره', 'productNames' => ['محصول الف', 'محصول ب'], 'createdAt' => '2026-03-22 10:00:00', 'amount' => 80],
+        ];
+
+        foreach (['time', 'reason', 'user', 'stage', 'product'] as $axis) {
+            $rows = $this->service->calculateLossReasonAnalysis($deals, $axis);
+            self::assertNotEmpty($rows, $axis);
+            self::assertSame($axis === 'product' ? 3 : 2, array_sum(array_column($rows, 'count')), $axis);
+            self::assertEquals(200.0, array_sum(array_column($rows, 'amount')), $axis);
+        }
+        self::assertCount(2, $this->service->calculateLossReasonAnalysis($deals, 'reason'));
+        self::assertCount(2, $this->service->calculateLossReasonAnalysis($deals, 'product'));
+    }
+
+    public function testLossReasonAnalysisRejectsUnknownAxis(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->calculateLossReasonAnalysis([], 'email');
+    }
+
+    public function testLossReasonAnalysisCanFilterByLeadSource(): void
+    {
+        $deals = [
+            ['stage' => 'Closed Lost', 'mappedStatus' => 'Lost', 'source' => 'معرفی', 'lossReason' => 'Other', 'amount' => 100],
+            ['stage' => 'Closed Lost', 'mappedStatus' => 'Lost', 'source' => 'وب‌سایت', 'lossReason' => 'Other', 'amount' => 200],
+        ];
+        $rows = $this->service->calculateLossReasonAnalysis($deals, 'reason', [], 'معرفی');
+        self::assertSame(1, $rows[0]['count']);
+        self::assertSame(100.0, $rows[0]['amount']);
     }
 
     public function testRoutesJsonDefinesDashboardSummaryAction(): void
@@ -266,11 +340,17 @@ class DashboardSummaryServiceTest extends TestCase
         // وب‌سایت: 3 deals (deal-1, deal-3, deal-5), 1 won, 50m
         // معرفی: 2 deals (deal-2, deal-6)
         // کمپین پیامکی: 1 deal (deal-4)
-        $this->assertCount(3, $sources);
+        $this->assertCount(4, $sources);
         $this->assertSame('وب‌سایت', $sources[0]['source']);
         $this->assertSame(3, $sources[0]['count']);
         $this->assertSame(1, $sources[0]['wonCount']);
         $this->assertSame(50000000.0, (float) $sources[0]['wonAmount']);
+        $this->assertSame(1, $sources[0]['openCount']);
+        $this->assertSame(10000000.0, (float) $sources[0]['openAmount']);
+        $this->assertSame(1, $sources[0]['lostCount']);
+        $this->assertSame(20000000.0, (float) $sources[0]['lostAmount']);
+        self::assertSame('تعیین نشده', $sources[3]['source']);
+        self::assertSame(0, $sources[3]['count']);
     }
 
     public function testConversionRateIsZeroWhenNoClosedDeals(): void
@@ -283,6 +363,32 @@ class DashboardSummaryServiceTest extends TestCase
         $this->assertSame(0.0, $summary['conversionRate']);
         $this->assertSame(0.0, $summary['avgSalesCycleDays']);
         $this->assertSame([], $summary['lossReasonsBreakdown']);
+    }
+
+    public function testLeadSourceReportGroupsStatusCountsAndAmountsByMonth(): void
+    {
+        $summary = $this->service->calculateSummary([
+            ['amount' => 10, 'source' => 'وب‌سایت', 'stageProbability' => 'In Progress', 'createdAt' => '2026-11-03 12:00:00'],
+            ['amount' => 20, 'source' => 'وب‌سایت', 'stageProbability' => 'Closed Won', 'createdAt' => '2026-11-09 12:00:00'],
+            ['amount' => 30, 'source' => 'وب‌سایت', 'stageProbability' => 'Closed Lost', 'createdAt' => '2026-12-01 12:00:00'],
+        ], [], []);
+
+        $this->assertSame([
+            ['period' => '1405-08', 'source' => 'وب‌سایت', 'label' => 'وب‌سایت', 'openCount' => 1, 'openAmount' => 10.0, 'lostCount' => 0, 'lostAmount' => 0.0, 'wonCount' => 1, 'wonAmount' => 20.0],
+            ['period' => '1405-09', 'source' => 'وب‌سایت', 'label' => 'وب‌سایت', 'openCount' => 0, 'openAmount' => 0.0, 'lostCount' => 1, 'lostAmount' => 30.0, 'wonCount' => 0, 'wonAmount' => 0.0],
+        ], $summary['leadSourceTimeBreakdown']);
+    }
+
+    public function testTeamFilterKeepsOnlyDealsSharedWithSelectedTeam(): void
+    {
+        $deals = [
+            ['id' => 'team-deal', 'teamIds' => ['team-1', 'team-2']],
+            ['id' => 'private-deal', 'teamIds' => ['team-3']],
+            ['id' => 'untagged-deal', 'teamIds' => []],
+        ];
+
+        self::assertSame(['team-deal'], array_column($this->service->filterDealsByTeam($deals, 'team-2'), 'id'));
+        self::assertCount(3, $this->service->filterDealsByTeam($deals, null));
     }
 
     public function testGoalProgressCalculation(): void
@@ -583,9 +689,11 @@ class DashboardSummaryServiceTest extends TestCase
         $selectBuilderFactory = $this->createMock(SelectBuilderFactory::class);
         $oppSelectBuilder = $this->createMock(SelectBuilder::class);
         $taskSelectBuilder = $this->createMock(SelectBuilder::class);
+        $completedTaskSelectBuilder = $this->createMock(SelectBuilder::class);
 
         $oppQuery = $this->createMock(Select::class);
         $taskQuery = $this->createMock(Select::class);
+        $completedTaskQuery = $this->createMock(Select::class);
 
         // Expect from('Opportunity')->withStrictAccessControl()->build()
         $oppSelectBuilder->expects($this->once())
@@ -611,9 +719,13 @@ class DashboardSummaryServiceTest extends TestCase
             ->method('build')
             ->willReturn($taskQuery);
 
-        $selectBuilderFactory->expects($this->exactly(2))
+        $completedTaskSelectBuilder->expects($this->once())->method('from')->with('Task')->willReturnSelf();
+        $completedTaskSelectBuilder->expects($this->once())->method('withStrictAccessControl')->willReturnSelf();
+        $completedTaskSelectBuilder->expects($this->once())->method('build')->willReturn($completedTaskQuery);
+
+        $selectBuilderFactory->expects($this->exactly(3))
             ->method('create')
-            ->willReturnOnConsecutiveCalls($oppSelectBuilder, $taskSelectBuilder);
+            ->willReturnOnConsecutiveCalls($oppSelectBuilder, $taskSelectBuilder, $completedTaskSelectBuilder);
 
         $em = $this->createMock(EntityManager::class);
         $stageRepo = $this->createMock(RDBRepository::class);
@@ -643,7 +755,7 @@ class DashboardSummaryServiceTest extends TestCase
         $stageRepo->method('where')->willReturn($stageSelectBuilder);
         $oppRepo->method('clone')->with($oppQuery)->willReturn($oppSelectBuilderObj);
         $oppRepo->method('where')->willReturn($oppSelectBuilderObj);
-        $taskRepo->method('clone')->with($taskQuery)->willReturn($taskSelectBuilderObj);
+        $taskRepo->method('clone')->willReturnCallback(static fn (Select $query) => in_array($query, [$taskQuery, $completedTaskQuery], true) ? $taskSelectBuilderObj : throw new \RuntimeException('Unexpected query'));
         $taskRepo->method('where')->willReturn($taskSelectBuilderObj);
         $goalRepo->method('where')->willReturn($goalSelectBuilder);
         $goalRepo->method('order')->willReturn($goalSelectBuilder);
@@ -691,7 +803,7 @@ class DashboardSummaryServiceTest extends TestCase
                 'amountConverted', 'amount' => 35000000,
                 'stage' => 'Closed Won',
                 'probability' => 100,
-                'closeDate' => '2026-11-15',
+                'closeDate' => date('Y-m-d'),
                 default => null,
             };
         });
@@ -715,8 +827,8 @@ class DashboardSummaryServiceTest extends TestCase
                 'metricType' => 'wonAmount',
                 'scopeType' => 'all',
                 'targetValue' => 50000000.0,
-                'dateStart' => '2026-11-01',
-                'dateEnd' => '2026-11-30',
+                'dateStart' => date('Y-m-01'),
+                'dateEnd' => date('Y-m-t'),
                 default => null,
             };
         });
@@ -1108,7 +1220,7 @@ class DashboardSummaryServiceTest extends TestCase
 
         $this->dashboardQueryReads = [];
         $request = $this->createMock(Request::class);
-        $request->expects($this->exactly(5))
+        $request->expects($this->exactly(7))
             ->method('getQueryParam')
             ->willReturnCallback(function (string $name) use ($queryParams): ?string {
                 $this->dashboardQueryReads[$name] = $queryParams[$name] ?? null;
@@ -1159,6 +1271,16 @@ class DashboardSummaryServiceTest extends TestCase
         $this->assertArrayNotHasKey('createdAt>=', $capturedWhere);
         $this->assertSame('2026-11-24 23:59:59', $capturedWhere['createdAt<='] ?? null);
         $this->assertFalse($this->goalRepositoryAccessed);
+    }
+
+    public function testProcessFiltersDealsByCurrencyCode(): void
+    {
+        $capturedWhere = [];
+        [$action, $request] = $this->createDashboardActionCapturingWhere($capturedWhere, ['currencyCode' => 'usd']);
+
+        $action->process($request);
+
+        $this->assertSame('USD', $capturedWhere['currencyCode'] ?? null);
     }
 
     public function testProcessPropagatesPipelineStageColor(): void
@@ -1318,7 +1440,7 @@ class DashboardSummaryServiceTest extends TestCase
         $acl = $this->createMock(Acl::class);
         $acl->method('check')->with('Opportunity', 'read')->willReturn(true);
         $acl->method('checkScope')->willReturn(true);
-        $acl->method('checkEntityRead')->willReturnCallback(fn (Entity $candidate): bool => $candidate === $goal);
+        $acl->method('checkEntityRead')->willReturnCallback(fn (Entity $candidate): bool => $candidate === $goal || in_array($candidate->getId(), ['Call-1', 'Meeting-1'], true));
 
         $user = $this->createMock(User::class);
         $user->method('isAdmin')->willReturn(false);
@@ -1329,11 +1451,14 @@ class DashboardSummaryServiceTest extends TestCase
         $response = $action->process($this->createMock(Request::class));
         $data = json_decode((string) $response->getBody(), true, 512, JSON_THROW_ON_ERROR);
 
-        $this->assertSame(['PipelineStage', 'Opportunity', 'Task', 'Call', 'Meeting', 'BidarGoal'], $repositoryAccesses);
+        $this->assertSame(['PipelineStage', 'Opportunity', 'Task', 'Task', 'Call', 'Meeting', 'BidarGoal'], $repositoryAccesses);
         $this->assertSame(['status' => 'Held'], $heldQueries['Call']);
         $this->assertSame(['status' => 'Held'], $heldQueries['Meeting']);
         $this->assertContains(['scopeType' => 'team', 'teamId' => ['team-a']], $goalQueries);
         $this->assertSame(0, $data['overdueActivitiesCount']);
+        $this->assertSame(2, $data['completedActivitiesCount']);
+        $this->assertSame(1, $data['activeActivityUsersCount']);
+        $this->assertSame([10 => 2], $data['activitiesByWorkingHour']);
         $this->assertSame('team-goal-1', $data['goal']['id']);
         $this->assertSame(2.0, (float) $data['goal']['currentValue']);
         $this->assertSame(100.0, (float) $data['goal']['progressPercent']);

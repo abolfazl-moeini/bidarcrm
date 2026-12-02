@@ -1,0 +1,8 @@
+{
+  "fields": {
+    "enabled": { "type": "bool", "default": false },
+    "hmacSecret": { "type": "password", "required": false },
+    "bulkApprovalEnabled": { "type": "bool", "default": false },
+    "bulkApprovalThreshold": { "type": "int", "default": 10, "min": 1, "max": 10000 }
+  }
+}

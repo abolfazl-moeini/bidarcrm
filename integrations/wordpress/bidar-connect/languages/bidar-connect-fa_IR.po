@@ -1,0 +1,160 @@
+# Copyright (C) 2026 Bidar CRM contributors
+# This file is distributed under the GPL-2.0-or-later license.
+msgid ""
+msgstr ""
+"Project-Id-Version: Bidar Connect 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/abolfazl-moeini/didar\n"
+"POT-Creation-Date: 2026-11-30 00:00+0000\n"
+"PO-Revision-Date: 2026-11-30 00:00+0000\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: fa_IR\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Connect a WordPress site to Bidar CRM with a personal API key."
+msgstr "اتصال یک سایت وردپرس به بیدار CRM با کلید API شخصی."
+
+msgid "The CRM response could not be understood."
+msgstr "پاسخ CRM قابل خواندن نبود."
+
+msgid "Save the CRM address and API key first."
+msgstr "ابتدا آدرس CRM و کلید API را ذخیره کنید."
+
+msgid "Could not reach the CRM. Check the address, network and SSL certificate."
+msgstr "ارتباط با CRM برقرار نشد. آدرس، شبکه و گواهی SSL را بررسی کنید."
+
+msgid "The API key is invalid, revoked or expired."
+msgstr "کلید API نامعتبر، باطل یا منقضی است."
+
+msgid "The key is valid but lacks the required permission. Check the user role and Lead permission."
+msgstr "کلید معتبر است اما اجازه لازم را ندارد. نقش کاربر و مجوز Lead را بررسی کنید."
+
+msgid "The API path was not found. The base URL must point to /api/v1."
+msgstr "مسیر API پیدا نشد. آدرس پایه باید به /api/v1 اشاره کند."
+
+msgid "Too many requests. Please try again in a moment."
+msgstr "درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید."
+
+msgid "A temporary error occurred in the CRM. Please try again later."
+msgstr "خطای موقت در CRM رخ داد. لطفاً بعداً تلاش کنید."
+
+msgid "The CRM returned an unexpected response."
+msgstr "CRM پاسخ غیرمنتظره‌ای برگرداند."
+
+msgid "The CRM address must use https."
+msgstr "آدرس CRM باید با https باشد."
+
+msgid "••••%s"
+msgstr "••••%s"
+
+msgid "Enter the new API key or uncheck the replace option."
+msgstr "کلید جدید را وارد کنید یا گزینه جایگزینی را بردارید."
+
+msgid "Check the replace option to apply a new API key."
+msgstr "برای اعمال کلید جدید، گزینه جایگزینی را تیک بزنید."
+
+msgid "Bidar Connect"
+msgstr "اتصال بیدار"
+
+msgid "You are not allowed to access this page."
+msgstr "شما اجازه دسترسی به این صفحه را ندارید."
+
+msgid "Settings saved. Test the connection before sending a lead."
+msgstr "تنظیمات ذخیره شد. پیش از ارسال سرنخ، اتصال را آزمایش کنید."
+
+msgid "Connected as %s."
+msgstr "متصل به‌عنوان %s."
+
+msgid "A test lead was already sent. Clear the previous result to send a new one."
+msgstr "یک سرنخ آزمایشی قبلاً ارسال شده است. برای آزمایش جدید، نتیجه قبلی را پاک کنید."
+
+msgid "First name and last name are required."
+msgstr "نام و نام خانوادگی الزامی است."
+
+msgid "First name and last name must be at most 100 characters."
+msgstr "نام و نام خانوادگی حداکثر ۱۰۰ کاراکتر باشد."
+
+msgid "Description must be at most 2000 characters."
+msgstr "توضیح حداکثر ۲۰۰۰ کاراکتر باشد."
+
+msgid "The phone number is not valid."
+msgstr "شماره تماس معتبر نیست."
+
+msgid "The email address is not valid."
+msgstr "نشانی ایمیل معتبر نیست."
+
+msgid "Test lead created with ID %s."
+msgstr "سرنخ آزمایشی با شناسه %s ساخته شد."
+
+msgid "Previous test result cleared. You can send a new test lead."
+msgstr "نتیجه آزمایش قبلی پاک شد. می‌توانید سرنخ آزمایشی جدید ارسال کنید."
+
+msgid "The API key was removed from WordPress. Revoke it in the CRM panel if it is no longer needed."
+msgstr "کلید API از وردپرس حذف شد. اگر دیگر لازم نیست، آن را در پنل CRM باطل کنید."
+
+msgid "Connection"
+msgstr "اتصال"
+
+msgid "CRM base URL"
+msgstr "نشانی پایه CRM"
+
+msgid "Must start with https and point to /api/v1."
+msgstr "باید با https شروع شود و به /api/v1 اشاره کند."
+
+msgid "API key"
+msgstr "کلید API"
+
+msgid "Replace the key"
+msgstr "جایگزینی کلید"
+
+msgid "Enter a new key to replace"
+msgstr "کلید جدید برای جایگزینی وارد کنید"
+
+msgid "Paste the key from the CRM panel"
+msgstr "کلید را از پنل CRM بچسبانید"
+
+msgid "Create the key in the CRM panel under Settings, API keys. The full key is shown only once there."
+msgstr "کلید را در پنل CRM، بخش تنظیمات، کلیدهای API بسازید. کلید کامل فقط یک‌بار در همان‌جا نمایش داده می‌شود."
+
+msgid "Save settings"
+msgstr "ذخیره تنظیمات"
+
+msgid "Test connection"
+msgstr "آزمایش اتصال"
+
+msgid "Send a test lead"
+msgstr "ارسال سرنخ آزمایشی"
+
+msgid "A test lead was already sent with ID:"
+msgstr "یک سرنخ آزمایشی با این شناسه قبلاً ارسال شده است:"
+
+msgid "Clear test result"
+msgstr "پاک کردن نتیجه آزمایش"
+
+msgid "First name"
+msgstr "نام"
+
+msgid "Last name"
+msgstr "نام خانوادگی"
+
+msgid "Phone number"
+msgstr "شماره تماس"
+
+msgid "Persian digits are converted automatically."
+msgstr "ارقام فارسی به‌صورت خودکار تبدیل می‌شوند."
+
+msgid "Email (optional)"
+msgstr "ایمیل (اختیاری)"
+
+msgid "Description (optional)"
+msgstr "توضیح (اختیاری)"
+
+msgid "Send test lead"
+msgstr "ارسال سرنخ آزمایشی"
+
+msgid "Danger zone"
+msgstr "ناحیه خطر"
+
+msgid "Delete stored key"
+msgstr "حذف کلید ذخیره‌شده"
