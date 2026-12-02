@@ -317,7 +317,7 @@ flowchart LR
 ---
 
 ## ۲۸. رزرواسیون و نوبت‌دهی آنلاین/تلفنی (`P2`)
-- **فایل Feature مرجع:** [45-reservation-booking-calendars.feature](../../packages/lydian-e2e/features/planned/45-reservation-booking-calendars.feature)
+- **فایل Feature مرجع:** [45-reservation-booking-calendars.feature](../../packages/lydian-e2e/features/45-reservation-booking-calendars.feature)
 - **محدوده پیاده‌سازی:** فعال‌سازی در «تنظیمات ← رزرواسیون»، ساخت تقویم رزرو با بازه‌های آزاد، بافر زمانی قبل/بعد و فیلدهای رزروکننده در صفحه فعالیت‌ها، لینک عمومی و لینک اختصاصی از پرونده شخص، و اشغال خودکار ساعت در تقویم.
 
 ---
