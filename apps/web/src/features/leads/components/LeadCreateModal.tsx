@@ -21,6 +21,9 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../../lib/api-client';
 import { Lead } from '../../../types/espocrm';
+import { ModalPortal } from '../../../components/common/ModalPortal';
+import { DirtyConfirm } from '../../../components/common/DirtyConfirm';
+import { useDirtyGuard } from '../../../lib/use-dirty-guard';
 
 export interface LeadCreateModalProps {
   isOpen: boolean;
@@ -70,6 +73,17 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
     }
   }, [isOpen]);
 
+  const isDirty =
+    firstName.trim() !== '' ||
+    lastName.trim() !== '' ||
+    accountName.trim() !== '' ||
+    phoneNumber.trim() !== '' ||
+    emailAddress.trim() !== '' ||
+    description.trim() !== '' ||
+    source !== 'Web Site';
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const guard = useDirtyGuard(isDirty, onClose);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -108,13 +122,7 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="lead-create-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
+    <ModalPortal label="ثبت سرنخ فروش جدید" labelledBy="lead-create-modal-title" onClose={guard.requestClose}>
       <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
@@ -133,13 +141,18 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={guard.requestClose}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
             title="بستن"
+            aria-label="بستن"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {guard.confirming && (
+          <DirtyConfirm onConfirm={guard.confirmClose} onCancel={guard.cancelConfirm} />
+        )}
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
@@ -148,61 +161,77 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              const target = e.target as HTMLElement;
+              if (target.tagName === 'TEXTAREA') {
+                e.preventDefault();
+                void handleSubmit(e as unknown as React.FormEvent);
+              }
+            }
+          }}
+          className="space-y-3.5"
+        >
           {/* Name */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="lead-first-name" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 نام
               </label>
               <input
+                id="lead-first-name"
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="نام"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none"
+                autoFocus
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="lead-last-name" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 نام خانوادگی <span className="text-rose-500">*</span>
               </label>
               <input
+                id="lead-last-name"
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 placeholder="نام خانوادگی"
                 className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none"
-                autoFocus
               />
             </div>
           </div>
 
           {/* Company */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="lead-account-name" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               شرکت / سازمان
             </label>
             <div className="relative">
               <input
+                id="lead-account-name"
                 type="text"
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
                 placeholder="نام شرکت یا کسب‌وکار"
                 className="w-full pr-8 pl-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none"
               />
-              <Building2 className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Building2 className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
 
           {/* Phone & Email */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="lead-phone" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 شماره تماس
               </label>
               <div className="relative">
                 <input
+                  id="lead-phone"
                   type="tel"
                   dir="ltr"
                   value={phoneNumber}
@@ -215,11 +244,12 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              <label htmlFor="lead-email" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 ایمیل
               </label>
               <div className="relative">
                 <input
+                  id="lead-email"
                   type="email"
                   dir="ltr"
                   value={emailAddress}
@@ -234,11 +264,12 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
 
           {/* Source */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="lead-source" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               منبع جذب سرنخ
             </label>
             <div className="relative">
               <select
+                id="lead-source"
                 value={source}
                 onChange={(e) => setSource(e.target.value)}
                 className="w-full pr-8 pl-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 outline-none"
@@ -255,10 +286,11 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
 
           {/* Description */}
           <div>
-            <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <label htmlFor="lead-description" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
               توضیحات اولیه
             </label>
             <textarea
+              id="lead-description"
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -271,7 +303,7 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
-              onClick={onClose}
+              onClick={guard.requestClose}
               className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
             >
               انصراف
@@ -287,7 +319,7 @@ export const LeadCreateModal: React.FC<LeadCreateModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

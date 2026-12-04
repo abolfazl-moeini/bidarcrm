@@ -26,7 +26,10 @@ import { BidarLossReason, EspoListResponse, Opportunity } from '../types/espocrm
 import { apiClient } from '../lib/api-client';
 import { SavedFiltersPanel } from '../features/saved-filters/SavedFiltersPanel';
 import { matchesSavedWhere, SavedWhere } from '../features/saved-filters/matchesSavedWhere';
+import { useUiMode } from '../lib/ui-mode';
 import { forecastAmounts } from '../features/kanban/forecast';
+import { KanbanFilterChips } from '../features/kanban/components/KanbanFilterChips';
+import { KanbanAdvancedFilterDrawer } from '../features/kanban/components/KanbanAdvancedFilterDrawer';
 import { usePermissions } from '../features/auth/usePermissions';
 import { useAuth } from '../features/auth/hooks/useAuth';
 
@@ -72,6 +75,8 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
   const [bulkStageId, setBulkStageId] = useState('');
   const [bulkAssignedUserId, setBulkAssignedUserId] = useState('');
   const [exportError, setExportError] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const { mode: uiMode } = useUiMode();
   const lossReasonsQuery = useQuery<EspoListResponse<BidarLossReason>>({
     queryKey: ['bidarLossReasons'],
     queryFn: () => apiClient.get('/BidarLossReason?maxSize=100'),
@@ -377,7 +382,31 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
       </div>
 
       {/* Filter and Pipeline Bar */}
-      <SavedFiltersPanel entityType="Opportunity" onApply={(where, columns) => { setSavedWhere(where); setSavedColumns(columns); }} />
+      {uiMode === 'modern' ? (
+        <section aria-label="فیلترهای کاریز" className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
+          <KanbanFilterChips
+            chips={[
+              ...(onlyRotten ? [{ id: 'rotten', label: 'فقط فاسد', onClear: () => setOnlyRotten(false) }] : []),
+              ...(onlyDueTodayOrOverdue ? [{ id: 'due', label: 'امروز و گذشته', onClear: () => setOnlyDueTodayOrOverdue(false) }] : []),
+              ...(onlyWithoutActivity ? [{ id: 'noact', label: 'بدون فعالیت', onClear: () => setOnlyWithoutActivity(false) }] : []),
+              ...(searchQuery.trim() ? [{ id: 'search', label: `جستجو: ${searchQuery.trim()}`, onClear: () => setSearchQuery('') }] : []),
+              ...(selectedLeadSourceId ? [{ id: 'source', label: 'شیوه آشنایی', onClear: () => setSelectedLeadSourceId('') }] : []),
+              ...(tagFilter.trim() ? [{ id: 'tag', label: `برچسب: ${tagFilter.trim()}`, onClear: () => setTagFilter('') }] : []),
+              ...(createdAfter ? [{ id: 'created', label: 'بازه ثبت', onClear: () => setCreatedAfter('') }] : []),
+              ...(dealType !== 'all' ? [{ id: 'type', label: 'نوع معامله', onClear: () => setDealType('all') }] : []),
+              ...(selectedAssigneeId ? [{ id: 'assignee', label: 'مسئول', onClear: () => setSelectedAssigneeId('') }] : []),
+            ]}
+            savedActive={Boolean(savedWhere)}
+            onClearSaved={() => { setSavedWhere(undefined); setSavedColumns(undefined); }}
+            onOpenAdvanced={() => setShowAdvancedFilters(true)}
+          />
+          <KanbanAdvancedFilterDrawer open={showAdvancedFilters} onClose={() => setShowAdvancedFilters(false)}>
+            <SavedFiltersPanel entityType="Opportunity" hideExportColumns onApply={(where, columns) => { setSavedWhere(where); setSavedColumns(columns); }} />
+          </KanbanAdvancedFilterDrawer>
+        </section>
+      ) : (
+        <SavedFiltersPanel entityType="Opportunity" onApply={(where, columns) => { setSavedWhere(where); setSavedColumns(columns); }} />
+      )}
       <KanbanFilterBar
         pipelines={pipelines}
         selectedPipelineId={selectedPipelineId}
@@ -393,7 +422,7 @@ export const KanbanPage: React.FC<KanbanPageProps> = ({ onNewDeal, onSelectDeal 
         onSelectAssignee={setSelectedAssigneeId}
         onlyWithoutActivity={onlyWithoutActivity}
         onToggleOnlyWithoutActivity={() => setOnlyWithoutActivity((value) => !value)}
-        onClearFilters={() => { setOnlyRotten(false); setOnlyWithoutActivity(false); setSelectedLeadSourceId(''); setCreatedAfter(''); setDealType('all'); setTagFilter(''); setSelectedAssigneeId(''); setSearchQuery(''); }}
+        onClearFilters={() => { setOnlyRotten(false); setOnlyWithoutActivity(false); setSelectedLeadSourceId(''); setCreatedAfter(''); setDealType('all'); setTagFilter(''); setSelectedAssigneeId(''); setSearchQuery(''); setSavedWhere(undefined); setSavedColumns(undefined); }}
         leadSources={leadSourcesQuery.data?.list || []}
         selectedLeadSourceId={selectedLeadSourceId}
         onSelectLeadSource={setSelectedLeadSourceId}

@@ -8,6 +8,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/query-client';
+import { UiModeProvider } from './lib/ui-mode';
+import { ActionToastProvider } from './components/common/ActionToastProvider';
+import { GuidedTourOverlay } from './components/common/GuidedTourOverlay';
 import { useAuth } from './features/auth/hooks/useAuth';
 import { LoginPage } from './pages/LoginPage';
 import { AppShell } from './components/layout/AppShell';
@@ -63,6 +66,18 @@ export function AppContent(): React.JSX.Element {
   const [isNewDealModalOpen, setIsNewDealModalOpen] = useState(false);
   const [quickCreate, setQuickCreate] = useState<'contact' | 'account' | null>(null);
   const [focusCareCardCreate, setFocusCareCardCreate] = useState(false);
+  const [showTour, setShowTour] = useState(false);
+
+  // First-run role tour (Plan 4): once per browser, dismissible, <45s.
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') return;
+    if (!window.localStorage.getItem('bidar_tour_seen')) setShowTour(true);
+  }, [isAuthenticated]);
+
+  const closeTour = useCallback(() => {
+    setShowTour(false);
+    if (typeof window !== 'undefined') window.localStorage.setItem('bidar_tour_seen', 'true');
+  }, []);
 
   // Non-blocking session verification on mount
   useEffect(() => {
@@ -203,11 +218,24 @@ export function AppContent(): React.JSX.Element {
         onNewAccount={() => setQuickCreate('account')}
         onNewCareCard={() => { setFocusCareCardCreate(true); navigate('/cards'); }}
         onSearch={handleSearch}
+        onShowTour={() => setShowTour(true)}
       >
         {renderContent()}
       </AppShell>
 
       <VoipCallToast />
+
+      {showTour && (
+        <GuidedTourOverlay
+          steps={[
+            { target: '[data-tour="dashboard"]', title: 'داشبورد', body: 'کارها و پیگیری‌های امروزت اینجاست.' },
+            { target: '[data-tour="deals"]', title: 'کاریز معاملات', body: 'معامله‌ها را با کشیدن و رها کردن بین مراحل جابه‌جا کن.' },
+            { target: '[data-tour="quick-add"]', title: 'افزودن سریع', body: 'از هر صفحه‌ای سریع سرنخ، مخاطب یا معامله جدید بساز.' },
+            { target: '[data-tour="contacts"]', title: 'پرونده مشتری', body: 'یادداشت، تماس و پیش‌فاکتور هر مشتری یکجا اینجا ثبت می‌شود.' },
+          ]}
+          onDone={closeTour}
+        />
+      )}
 
       <DealCreateModal
         isOpen={isNewDealModalOpen}
@@ -230,7 +258,11 @@ export function AppContent(): React.JSX.Element {
 export default function App(): React.JSX.Element {
   return (
     <QueryClientProvider client={queryClient}>
-      <AppContent />
+      <UiModeProvider>
+        <ActionToastProvider>
+          <AppContent />
+        </ActionToastProvider>
+      </UiModeProvider>
     </QueryClientProvider>
   );
 }

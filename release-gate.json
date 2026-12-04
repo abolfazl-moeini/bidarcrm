@@ -1,0 +1,47 @@
+{
+  "release_candidate": {
+    "project": "didar",
+    "revision": "a95c023",
+    "artifacts": [
+      {
+        "id": "bidar-crm-v1.0.5.zip",
+        "digest": "sha256:a9a49546b74d990cabbe7c3ce120b8a25f1e02caf94d0dd7ddf2acf57483886c",
+        "expected_build_id": "1.0.5-a9a49546b74d"
+      }
+    ]
+  },
+  "required_scenarios": [
+    {
+      "id": "zip-structure-smoke",
+      "environment": "clean-temp-extract"
+    },
+    {
+      "id": "zip-clean-install-and-lead-roundtrip",
+      "environment": "isolated-docker-apache-mysql"
+    }
+  ],
+  "scenario_results": [
+    {
+      "id": "zip-structure-smoke",
+      "environment": "clean-temp-extract",
+      "artifact_digest": "sha256:a9a49546b74d990cabbe7c3ce120b8a25f1e02caf94d0dd7ddf2acf57483886c",
+      "running_build_id": "1.0.5-a9a49546b74d",
+      "status": "passed",
+      "evidence": "/Users/moeini/Dev/didar/dist/bidar-crm-v1.0.5.zip"
+    },
+    {
+      "id": "zip-clean-install-and-lead-roundtrip",
+      "environment": "isolated-docker-apache-mysql",
+      "environment_details": {
+        "host": "docker-apache-mysql",
+        "url": "http://127.0.0.1:18099"
+      },
+      "artifact_digest": "sha256:a9a49546b74d990cabbe7c3ce120b8a25f1e02caf94d0dd7ddf2acf57483886c",
+      "running_build_id": "1.0.5-a9a49546b74d",
+      "status": "failed",
+      "detail": "Post-install login or Lead create/read round-trip failed.",
+      "evidence": "/Users/moeini/Dev/didar/dist/bidar-crm-v1.0.5.zip"
+    }
+  ],
+  "gate_decision": "rejected"
+}

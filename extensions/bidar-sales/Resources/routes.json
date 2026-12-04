@@ -313,5 +313,10 @@
     "route": "/BidarExportJob/:id/download",
     "method": "get",
     "actionClassName": "Espo\\Modules\\BidarSales\\Api\\GetExportJobDownload"
+  },
+  {
+    "route": "/BidarLead/undoConvert",
+    "method": "post",
+    "actionClassName": "Espo\\Modules\\BidarSales\\Api\\PostLeadUndoConvert"
   }
 ]

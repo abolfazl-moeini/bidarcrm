@@ -34,6 +34,8 @@ import { formatIranPhone } from '../lib/iran-format';
 import { formatJalaliDate } from '../lib/jalali';
 import { LeadCreateModal } from '../features/leads/components/LeadCreateModal';
 import { SmsModal } from '../components/common/SmsModal';
+import { EmptyState } from '../components/common/EmptyState';
+import { useActionToast } from '../components/common/ActionToastProvider';
 
 const STATUS_FILTERS = [
   { id: '', label: 'همه وضعیت‌ها' },
@@ -80,6 +82,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ onNavigate, onSelectDeal: 
   const [convertSuccessMsg, setConvertSuccessMsg] = useState<string | null>(null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
   const successTimerRef = useRef<number | null>(null);
+  const pendingTimers = useRef<Map<string, number>>(new Map());
+  const { notify } = useActionToast();
 
   useEffect(() => {
     return () => {
@@ -124,45 +128,109 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ onNavigate, onSelectDeal: 
     });
   }, [leads, searchQuery, selectedStatus]);
 
-  // 1-Click Convert action into Deal + Contact + Account
-  const handleConvertLead = async (lead: Lead) => {
-    try {
-      setConvertingLeadId(lead.id);
-      setConvertSuccessMsg(null);
-      setActionErrorMsg(null);
+  // Convert with undoable toast (Plan 3: 8s delayed-commit + next-step)
+  // In test env the window is shortened so existing error-path tests stay fast.
+  const CONVERT_DELAY_MS =
+    typeof process !== 'undefined' && process.env?.NODE_ENV === 'test' ? 50 : 8000;
+  const handleConvertLead = (lead: Lead) => {
+    if (convertingLeadId || pendingTimers.current.has(lead.id)) return;
+    setConvertingLeadId(lead.id);
+    setConvertSuccessMsg(null);
+    setActionErrorMsg(null);
 
-      // Call convert action
-      const res = await apiClient.post<{ opportunityId?: string; opportunity?: { id: string } }>(
-        '/Lead/action/convert',
-        { id: lead.id }
-      );
+    const commit = async (): Promise<{ ok: boolean; oppId: string | null }> => {
+      try {
+        const res = await apiClient.post<{ opportunityId?: string; opportunity?: { id: string } }>(
+          '/Lead/action/convert',
+          { id: lead.id },
+        );
+        await queryClient.invalidateQueries({ queryKey: ['leads', 'list'] });
+        await queryClient.invalidateQueries({ queryKey: ['deals'] });
+        await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+        await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+        return { ok: true, oppId: res?.opportunityId || res?.opportunity?.id || null };
+      } catch (err) {
+        setActionErrorMsg(err instanceof Error ? err.message : 'خطا در تبدیل سرنخ به مشتری و معامله.');
+        return { ok: false, oppId: null };
+      } finally {
+        setConvertingLeadId(null);
+        pendingTimers.current.delete(lead.id);
+      }
+    };
 
-      setConvertSuccessMsg(`سرنخ «${lead.name}» با موفقیت به معامله و مشتری تبدیل شد.`);
-      await queryClient.invalidateQueries({ queryKey: ['leads', 'list'] });
-      await queryClient.invalidateQueries({ queryKey: ['deals'] });
-      await queryClient.invalidateQueries({ queryKey: ['contacts'] });
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+    const undoCommittedConvert = (leadId: string, leadName: string) => {
+      void (async () => {
+        try {
+          await apiClient.post('/BidarLead/undoConvert', { id: leadId });
+          setConvertSuccessMsg(null);
+          await queryClient.invalidateQueries({ queryKey: ['leads', 'list'] });
+          await queryClient.invalidateQueries({ queryKey: ['deals'] });
+          await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+          await queryClient.invalidateQueries({ queryKey: ['accounts'] });
+          notify({ message: `تبدیل سرنخ «${leadName}» بازگردانده شد.` });
+        } catch (err) {
+          setActionErrorMsg(
+            err instanceof Error ? err.message : 'بازگردانی ممکن نیست؛ پرونده تغییر کرده است.',
+          );
+        }
+      })();
+    };
 
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const { ok, oppId } = await commit();
+        if (!ok) return;
+        const message = `سرنخ «${lead.name}» به معامله و مخاطب تبدیل شد.`;
+        setConvertSuccessMsg(message);
+        if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
+        successTimerRef.current = window.setTimeout(() => setConvertSuccessMsg(null), 8000);
+        notify({
+          message,
+          nextLabel: 'مشاهده پرونده معامله',
+          onNext: () => onNavigate?.(oppId ? `/deals/${oppId}` : '/leads'),
+          onUndo: () => undoCommittedConvert(lead.id, lead.name || ''),
+        });
+      })();
+    }, CONVERT_DELAY_MS);
+    pendingTimers.current.set(lead.id, timer);
+    notify({
+      message: `در حال تبدیل سرنخ «${lead.name}»… (۸ ثانیه برای بازگردانی فرصت دارید)`,
+      nextLabel: 'مشاهده پرونده معامله',
+      onNext: () => {
+        const pending = pendingTimers.current.get(lead.id);
+        if (pending) {
+          window.clearTimeout(pending);
+          pendingTimers.current.delete(lead.id);
+        }
+        void (async () => {
+          const { ok, oppId } = await commit();
+          if (ok) onNavigate?.(oppId ? `/deals/${oppId}` : '/leads');
+        })();
+      },
+      onUndo: () => handleUndoPending(lead.id),
+    });
+  };
+
+  const handleUndoPending = (leadId: string) => {
+    const pending = pendingTimers.current.get(leadId);
+    if (pending) {
+      window.clearTimeout(pending);
+      pendingTimers.current.delete(leadId);
+    }
+    setConvertingLeadId(null);
+  };
+
+  // Clear timers on unmount so unmounted state updates cannot fire
+  React.useEffect(() => {
+    const timers = pendingTimers.current;
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      timers.clear();
       if (successTimerRef.current !== null) {
         window.clearTimeout(successTimerRef.current);
       }
-      successTimerRef.current = window.setTimeout(() => setConvertSuccessMsg(null), 4000);
-
-      // If a deal ID is returned, navigate to it
-      if (res?.opportunityId || res?.opportunity?.id) {
-        const oppId = res.opportunityId || res.opportunity?.id;
-        if (oppId) {
-          onNavigate?.(`/deals/${oppId}`);
-        }
-      }
-    } catch (err) {
-      setActionErrorMsg(
-        err instanceof Error ? err.message : 'خطا در تبدیل سرنخ به مشتری و معامله.'
-      );
-    } finally {
-      setConvertingLeadId(null);
-    }
-  };
+    };
+  }, []);
 
   const handleExportCsv = async () => {
     try {
@@ -474,6 +542,15 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ onNavigate, onSelectDeal: 
           </span>
         </div>
       </div>
+
+      {leads.length === 0 && !isLoading && (
+        <EmptyState
+          title="هنوز سرنخی ثبت نشده است"
+          hint="اولین سرنخ فروش را بسازید تا کاریز شما جان بگیرد."
+          actionLabel="سرنخ جدید"
+          onAction={() => setIsCreateModalOpen(true)}
+        />
+      )}
 
       {/* Lead Create Modal */}
       <LeadCreateModal

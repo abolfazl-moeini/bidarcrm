@@ -181,10 +181,12 @@ describe('DashboardPage & KPI / Funnel Visualizations', () => {
     renderWithClient(<DashboardPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('نرخ تبدیل فروش')).toBeInTheDocument();
+      // Classic: «نرخ تبدیل فروش» · Modern: «نرخ تبدیل ۴۲٪» — same KPI, both wordings accepted.
+      expect(screen.getByText(/نرخ تبدیل/)).toBeInTheDocument();
     });
 
-    expect(screen.getByText('سرعت فروش (میانگین چرخه)')).toBeInTheDocument();
+    // Classic: «سرعت فروش (میانگین چرخه)» · Modern: «میانگین چرخه فروش: … روز».
+    expect(screen.getByText(/میانگین چرخه/)).toBeInTheDocument();
     expect(screen.getByText('تحلیل دلایل شکست معاملات')).toBeInTheDocument();
     expect(screen.getByText('قیمت بالا')).toBeInTheDocument();
     expect(screen.getByText('انتخاب رقبا')).toBeInTheDocument();

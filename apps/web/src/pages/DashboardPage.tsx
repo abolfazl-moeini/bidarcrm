@@ -34,6 +34,9 @@ import { LossReasonsWidget } from '../features/dashboard/components/LossReasonsW
 import { SalesGoalWidget } from '../features/dashboard/components/SalesGoalWidget';
 import { TopSalesRepsWidget } from '../features/dashboard/components/TopSalesRepsWidget';
 import { LeadSourcesWidget } from '../features/dashboard/components/LeadSourcesWidget';
+import { DashboardChecklist } from '../features/dashboard/components/DashboardChecklist';
+import { useUiMode } from '../lib/ui-mode';
+import { ModernDashboardView } from '../templates/modern/ModernDashboardView';
 
 export interface DashboardPageProps {
   onNavigate?: (path: string) => void;
@@ -46,6 +49,7 @@ const JALALI_PERIODS = [
 ];
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
+  const { mode: uiMode } = useUiMode();
   const [jalaliPeriod, setJalaliPeriod] = useState<string>('current_month');
   const [assignedUserId, setAssignedUserId] = useState<string>('');
 
@@ -178,8 +182,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
   const goalTarget = summary.goal?.targetValue ?? 100000000;
   const goalCurrent = summary.goal?.currentValue ?? summary.wonAmount ?? 0;
 
+  if (uiMode === 'modern') {
+    return (
+      <ModernDashboardView
+        summary={summary}
+        pendingActivities={pendingActivities}
+        users={users}
+        jalaliPeriod={jalaliPeriod}
+        setJalaliPeriod={setJalaliPeriod}
+        assignedUserId={assignedUserId}
+        setAssignedUserId={setAssignedUserId}
+        isFetching={isFetching}
+        onRefetch={() => refetch()}
+        onNavigate={onNavigate}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6 sm:space-y-8" dir="rtl">
+    <div className="space-y-6 sm:space-y-8" dir="rtl" data-tour="dashboard" data-template-view="classic-dashboard">
+      <DashboardChecklist onNavigate={onNavigate} />
       {/* Page Header & Period / User Filters */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-sm">
         <div>

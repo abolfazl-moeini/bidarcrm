@@ -135,6 +135,8 @@ describe('Accounts, Leads & Reports Fixes (A3, B4, C2)', () => {
       : { openCount: 0, openAmount: 0, wonCount: 0, wonAmount: 0, rottenCount: 0, overdueActivitiesCount: 0, conversionRate: 0, avgSalesCycleDays: 0, funnelStages: [], lossReasonsBreakdown: [], topSalesReps: [], leadSourceBreakdown: [], leadSourceTimeBreakdown: [] });
     const qc = createTestClient();
     render(<QueryClientProvider client={qc}><ReportsPage /></QueryClientProvider>);
+    // Filters live behind the progressive-disclosure toggle — open it first.
+    fireEvent.click(await screen.findByRole('button', { name: /فیلترها/ }));
     await screen.findByRole('option', { name: 'سارا احمدی' });
     fireEvent.change(await screen.findByLabelText('فیلتر کارشناس گزارش'), { target: { value: 'rep-1' } });
     await waitFor(() => expect(get).toHaveBeenCalledWith('/BidarDashboard/summary', expect.objectContaining({ params: expect.objectContaining({ assignedUserId: 'rep-1' }) })));
@@ -146,6 +148,8 @@ describe('Accounts, Leads & Reports Fixes (A3, B4, C2)', () => {
       : { openCount: 0, openAmount: 0, wonCount: 0, wonAmount: 0, rottenCount: 0, overdueActivitiesCount: 0, conversionRate: 0, avgSalesCycleDays: 0, funnelStages: [], lossReasonsBreakdown: [], topSalesReps: [], leadSourceBreakdown: [], leadSourceTimeBreakdown: [] });
     const qc = createTestClient();
     render(<QueryClientProvider client={qc}><ReportsPage /></QueryClientProvider>);
+    // Filters live behind the progressive-disclosure toggle — open it first.
+    fireEvent.click(await screen.findByRole('button', { name: /فیلترها/ }));
     await screen.findByRole('option', { name: 'تیم فروش' });
     fireEvent.change(screen.getByLabelText('فیلتر گروه گزارش'), { target: { value: 'team-1' } });
     await waitFor(() => expect(get).toHaveBeenCalledWith('/BidarDashboard/summary', expect.objectContaining({ params: expect.objectContaining({ teamId: 'team-1' }) })));
@@ -155,6 +159,8 @@ describe('Accounts, Leads & Reports Fixes (A3, B4, C2)', () => {
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ list: [], openCount: 0, openAmount: 0, wonCount: 0, wonAmount: 0, rottenCount: 0, overdueActivitiesCount: 0, conversionRate: 0, avgSalesCycleDays: 0, funnelStages: [], lossReasonsBreakdown: [], topSalesReps: [], leadSourceBreakdown: [], leadSourceTimeBreakdown: [] }));
     const qc = createTestClient();
     render(<QueryClientProvider client={qc}><ReportsPage /></QueryClientProvider>);
+    // Date inputs live behind the progressive-disclosure toggle — open it first.
+    fireEvent.click(await screen.findByRole('button', { name: /فیلترها/ }));
     fireEvent.change(screen.getByLabelText('شروع بازه جلالی گزارش'), { target: { value: '۱۴۰۴/۰۱/۰۱' } });
     fireEvent.change(screen.getByLabelText('پایان بازه جلالی گزارش'), { target: { value: '۱۴۰۴/۰۱/۳۱' } });
     await waitFor(() => expect(get).toHaveBeenCalledWith('/BidarDashboard/summary', expect.objectContaining({ params: expect.objectContaining({ dateFrom: '2025-03-21', dateTo: '2025-04-20' }) })));

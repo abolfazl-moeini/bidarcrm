@@ -45,6 +45,7 @@ import {
 import { toPersianDigits, formatCurrency } from '../../../lib/iran-format';
 import { DEFAULT_PIPELINE_STAGES } from '../hooks/useKanbanDeals';
 import { useAuth } from '../../auth/hooks/useAuth';
+import { ModalPortal } from '../../../components/common/ModalPortal';
 
 export interface DealCreateModalProps {
   isOpen: boolean;
@@ -623,21 +624,8 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
   }
 
   return (
-    <div
-      data-testid="deal-create-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="deal-create-modal-title"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
-      <div className="relative w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
+    <ModalPortal label="ثبت معامله جدید" labelledBy="deal-create-modal-title" onClose={onClose}>
+      <div data-testid="deal-create-modal" className="relative w-full max-w-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 flex-shrink-0">
           <div className="flex items-center gap-2.5">
@@ -1232,7 +1220,7 @@ export const DealCreateModal: React.FC<DealCreateModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

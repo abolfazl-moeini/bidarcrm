@@ -19,6 +19,8 @@ import {
   Download,
   RefreshCw,
   AlertCircle,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import { downloadCsvBlob } from '../lib/url';
@@ -31,6 +33,7 @@ import { LeadSourcesWidget } from '../features/dashboard/components/LeadSourcesW
 import { LeadSourceSalesReport } from '../features/dashboard/components/LeadSourceSalesReport';
 import { LossReasonSalesReport } from '../features/dashboard/components/LossReasonSalesReport';
 import { jalaliDateToIsoDate } from '../lib/jalali';
+import { JalaliDateInput } from '../components/common/JalaliDateInput';
 import { ActivityWorkingHoursReport } from '../features/dashboard/components/ActivityWorkingHoursReport';
 import { CareCardsAnalyticsReport } from '../features/dashboard/components/CareCardsAnalyticsReport';
 import { DealAnalyticsReports } from '../features/dashboard/components/DealAnalyticsReports';
@@ -46,12 +49,23 @@ export const ReportsPage: React.FC = () => {
   const [period, setPeriod] = useState<string>('current_month');
   const [indicatorMode, setIndicatorMode] = useState<'count' | 'amount'>('count');
   const [showAllIndicators, setShowAllIndicators] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [currencyCode, setCurrencyCode] = useState('');
   const [assignedUserId, setAssignedUserId] = useState('');
   const [teamId, setTeamId] = useState('');
   const [pipelineId, setPipelineId] = useState('');
   const [jalaliFrom, setJalaliFrom] = useState('');
   const [jalaliTo, setJalaliTo] = useState('');
+
+  const activeFilterCount = [assignedUserId, teamId, pipelineId, currencyCode, jalaliFrom || jalaliTo].filter(Boolean).length;
+  const clearAllFilters = () => {
+    setAssignedUserId('');
+    setTeamId('');
+    setPipelineId('');
+    setCurrencyCode('');
+    setJalaliFrom('');
+    setJalaliTo('');
+  };
   const { data: usersData } = useQuery<{ list: Array<{ id: string; name: string; userName?: string }> }>({
     queryKey: ['report-users'], queryFn: () => apiClient.get('/User?maxSize=200&orderBy=name&order=asc'), staleTime: 1000 * 60 * 5,
   });
@@ -139,12 +153,6 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">کارشناس گزارش<select aria-label="فیلتر کارشناس گزارش" value={assignedUserId} onChange={(event) => setAssignedUserId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه کاربران</option>{(usersData?.list || []).map((user) => <option key={user.id} value={user.id}>{user.name || user.userName || user.id}</option>)}</select></label>
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">گروه گزارش<select aria-label="فیلتر گروه گزارش" value={teamId} onChange={(event) => setTeamId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه گروه‌ها</option>{(teamsData?.list || []).map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">کاریز گزارش<select aria-label="فیلتر کاریز گزارش" value={pipelineId} onChange={(event) => setPipelineId(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه فروش‌ها</option>{(pipelinesData?.list || []).map((pipeline) => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}</select></label>
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">ارز گزارش<select aria-label="ارز گزارش" value={currencyCode} onChange={(event) => setCurrencyCode(event.target.value)} className="rounded-lg bg-white px-2 py-1"><option value="">همه ارزها</option>{(currenciesData?.list || []).filter((currency) => currency.isActive).map((currency) => <option key={currency.id} value={currency.code}>{currency.code} · {currency.name}</option>)}</select></label>
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">از تاریخ جلالی<input aria-label="شروع بازه جلالی گزارش" placeholder="۱۴۰۵/۰۱/۰۱" value={jalaliFrom} onChange={(event) => setJalaliFrom(event.target.value)} className="w-28 rounded-lg bg-white px-2 py-1" dir="ltr" /></label>
-          <label className="flex items-center gap-2 rounded-xl bg-slate-100 px-2 py-1 text-xs">تا تاریخ جلالی<input aria-label="پایان بازه جلالی گزارش" placeholder="۱۴۰۵/۱۲/۲۹" value={jalaliTo} onChange={(event) => setJalaliTo(event.target.value)} className="w-28 rounded-lg bg-white px-2 py-1" dir="ltr" /></label>
           {/* Period Tabs */}
           <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-medium">
             {REPORT_PERIODS.map((p) => (
@@ -162,6 +170,26 @@ export const ReportsPage: React.FC = () => {
               </button>
             ))}
           </div>
+
+          {/* Progressive Disclosure Filter Toggle */}
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition cursor-pointer ${
+              filtersOpen || activeFilterCount > 0
+                ? 'border-emerald-500/40 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>فیلترها</span>
+            {activeFilterCount > 0 && (
+              <span className="rounded-full bg-emerald-600 text-white px-1.5 py-0.5 text-[10px] font-bold">
+                {toPersianDigits(activeFilterCount)}
+              </span>
+            )}
+          </button>
 
           {/* Export Button */}
           <button
@@ -184,6 +212,106 @@ export const ReportsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Collapsible Filter Panel with Jalali DatePicker & Dark Mode */}
+      {filtersOpen && (
+        <section
+          aria-label="فیلترهای پیشرفته گزارش"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-3"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">فیلترهای گزارش</span>
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                پاک کردن همه
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <label className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span>کارشناس گزارش</span>
+              <select
+                aria-label="فیلتر کارشناس گزارش"
+                value={assignedUserId}
+                onChange={(event) => setAssignedUserId(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="">همه کاربران</option>
+                {(usersData?.list || []).map((user) => (
+                  <option key={user.id} value={user.id}>{user.name || user.userName || user.id}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span>گروه گزارش</span>
+              <select
+                aria-label="فیلتر گروه گزارش"
+                value={teamId}
+                onChange={(event) => setTeamId(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="">همه گروه‌ها</option>
+                {(teamsData?.list || []).map((team) => (
+                  <option key={team.id} value={team.id}>{team.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span>کاریز گزارش</span>
+              <select
+                aria-label="فیلتر کاریز گزارش"
+                value={pipelineId}
+                onChange={(event) => setPipelineId(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="">همه فروش‌ها</option>
+                {(pipelinesData?.list || []).map((pipeline) => (
+                  <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span>ارز گزارش</span>
+              <select
+                aria-label="ارز گزارش"
+                value={currencyCode}
+                onChange={(event) => setCurrencyCode(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs text-slate-900 dark:text-slate-100"
+              >
+                <option value="">همه ارزها</option>
+                {(currenciesData?.list || []).filter((currency) => currency.isActive).map((currency) => (
+                  <option key={currency.id} value={currency.code}>{currency.code} · {currency.name}</option>
+                ))}
+              </select>
+            </label>
+            <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span className="block">از تاریخ جلالی</span>
+              <JalaliDateInput
+                ariaLabel="شروع بازه جلالی گزارش"
+                format="jalali"
+                placeholder="۱۴۰۵/۰۱/۰۱"
+                value={jalaliFrom}
+                onChange={setJalaliFrom}
+              />
+            </div>
+            <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <span className="block">تا تاریخ جلالی</span>
+              <JalaliDateInput
+                ariaLabel="پایان بازه جلالی گزارش"
+                format="jalali"
+                placeholder="۱۴۰۵/۱۲/۲۹"
+                value={jalaliTo}
+                onChange={setJalaliTo}
+              />
+            </div>
+          </div>
+        </section>
+      )}
 
       {invalidCustomRange && <p role="alert" className="text-xs text-rose-700">برای بازهٔ دلخواه، تاریخ شروع و پایان معتبر را به شکل سال/ماه/روز جلالی وارد کنید.</p>}
 

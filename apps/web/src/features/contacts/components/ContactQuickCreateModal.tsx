@@ -11,6 +11,7 @@ import { X, User, Phone, Mail, Building2, Loader2, AlertCircle, CreditCard } fro
 import { apiClient } from '../../../lib/api-client';
 import { Contact } from '../../../types/espocrm';
 import { validateNationalCode } from '../../../lib/iran-format';
+import { ModalPortal } from '../../../components/common/ModalPortal';
 
 export interface ContactQuickCreateModalProps {
   isOpen: boolean;
@@ -46,16 +47,6 @@ export const ContactQuickCreateModal: React.FC<ContactQuickCreateModalProps> = (
     if (isOpen) {
       resetForm();
     }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -109,13 +100,7 @@ export const ContactQuickCreateModal: React.FC<ContactQuickCreateModalProps> = (
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="contact-create-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
+    <ModalPortal label="ثبت سریع مخاطب جدید" labelledBy="contact-create-modal-title" onClose={handleClose}>
       <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
@@ -149,9 +134,11 @@ export const ContactQuickCreateModal: React.FC<ContactQuickCreateModalProps> = (
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">نام</label>
+              <label htmlFor="contact-first-name" className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">نام</label>
               <input
+                id="contact-first-name"
                 type="text"
+                autoFocus
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 placeholder="نام کوچک"
@@ -260,7 +247,7 @@ export const ContactQuickCreateModal: React.FC<ContactQuickCreateModalProps> = (
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

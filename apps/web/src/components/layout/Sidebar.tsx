@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../features/auth/hooks/useAuth';
 import { brandNameFa, taglineFa } from '../../lib/brand';
+import { useUiMode } from '../../lib/ui-mode';
 
 export interface NavItem {
   id: string;
@@ -96,6 +97,22 @@ export interface SidebarProps {
   className?: string;
 }
 
+const NAV_GROUPS: Array<{ id: string; testId: string; title: string; items: string[] }> = [
+  { id: 'daily', testId: 'sidebar-group-daily', title: 'کار روزانه', items: ['dashboard', 'kanban', 'activities', 'leads'] },
+  { id: 'customers', testId: 'sidebar-group-customers', title: 'مشتریان و پیگیری', items: ['contacts', 'accounts', 'cards', 'notes'] },
+  { id: 'insight', testId: 'sidebar-group-insight', title: 'نوبت‌دهی و تحلیل', items: ['reservations', 'reports'] },
+  { id: 'settings', testId: 'sidebar-group-settings', title: 'تنظیمات', items: ['settings'] },
+];
+
+const TOUR_TARGETS: Record<string, string> = {
+  dashboard: 'dashboard',
+  kanban: 'deals',
+  leads: 'leads',
+  activities: 'activities',
+  contacts: 'contacts',
+  reservations: 'reservations',
+};
+
 export const Sidebar: React.FC<SidebarProps> = ({
   currentPath = '/dashboard',
   onNavigate,
@@ -105,6 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { user } = useAuth();
   const isAdmin = Boolean(user?.isAdmin);
+  const { mode: uiMode } = useUiMode();
 
   // Desktop rail expansion state
   const [isExpanded, setIsExpanded] = useState<boolean>(() => {
@@ -186,8 +204,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* Navigation Items */}
-          <nav className="p-2 space-y-1" aria-label="ناوبری اصلی">
-            {NAV_ITEMS.map((item) => {
+          <nav className="p-2 space-y-3" aria-label="ناوبری اصلی">
+            {uiMode === 'classic'
+              ? NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive =
                 currentPath === item.href ||
@@ -201,6 +220,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   href={item.href}
                   onClick={(e) => handleNavClick(e, item.href)}
                   title={!isExpanded && !mobileOpen ? item.label : undefined}
+                  data-tour={TOUR_TARGETS[item.id]}
                   className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition duration-150 cursor-pointer ${
                     isActive
                       ? 'bg-[#e0f2fe] text-slate-900 dark:bg-indigo-500/20 dark:text-indigo-300 border border-sky-200/80 dark:border-indigo-400/20 shadow-sm font-semibold'
@@ -223,7 +243,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </span>
                 </a>
               );
-            })}
+            })
+              : NAV_GROUPS.map((group) => (
+              <section key={group.id} data-testid={group.testId} aria-label={group.title} className="space-y-1">
+                {(isExpanded || mobileOpen) && (
+                  <h3 className="px-3 pt-1 text-[10px] font-semibold text-slate-400 dark:text-slate-500">{group.title}</h3>
+                )}
+                {group.items.map((id) => {
+                  const item = NAV_ITEMS.find((n) => n.id === id)!;
+                  const Icon = item.icon;
+                  const isActive =
+                    currentPath === item.href ||
+                    (item.href === '/kanban' && currentPath === '/deals') ||
+                    (item.href === '/kanban' && currentPath.startsWith('/deals/')) ||
+                    (item.href === '/activities' && currentPath === '/calendar');
+                  return (
+                    <a
+                      key={item.id}
+                      href={item.href}
+                      onClick={(e) => handleNavClick(e, item.href)}
+                      title={!isExpanded && !mobileOpen ? item.label : undefined}
+                      data-tour={TOUR_TARGETS[item.id]}
+                      className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium transition duration-150 cursor-pointer ${
+                        isActive
+                          ? 'bg-[#e0f2fe] text-slate-900 dark:bg-indigo-500/20 dark:text-indigo-300 border border-sky-200/80 dark:border-indigo-400/20 shadow-sm font-semibold'
+                          : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800/80 border border-transparent'
+                      }`}
+                    >
+                      <Icon
+                        className={`w-5 h-5 flex-shrink-0 transition-colors ${
+                          isActive
+                            ? 'text-sky-700 dark:text-indigo-300'
+                            : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-200'
+                        }`}
+                      />
+                      <span
+                        className={`whitespace-nowrap transition-opacity duration-150 ${
+                          isExpanded || mobileOpen ? 'opacity-100' : 'opacity-0 lg:hidden'
+                        }`}
+                      >
+                        {item.label}
+                      </span>
+                    </a>
+                  );
+                })}
+              </section>
+            ))}
           </nav>
         </div>
 

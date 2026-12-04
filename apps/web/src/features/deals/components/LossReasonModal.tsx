@@ -7,6 +7,7 @@
 
 import React, { useState } from 'react';
 import { X, AlertTriangle, Loader2 } from 'lucide-react';
+import { ModalPortal } from '../../../components/common/ModalPortal';
 
 export const LOSS_REASONS = [
   { value: 'PriceTooHigh', label: 'قیمت بالا' },
@@ -52,21 +53,16 @@ export const LossReasonModal: React.FC<LossReasonModalProps> = ({
   };
 
   return (
-    <div
-      data-testid="loss-reason-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="loss-reason-title"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !isSubmitting) {
-          e.stopPropagation();
-          onClose();
-        }
+    <ModalPortal
+      label="ثبت دلیل شکست معامله"
+      labelledBy="loss-reason-title"
+      onClose={() => {
+        if (!isSubmitting) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
     >
-      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-4 my-auto">
+      <div
+        data-testid="loss-reason-modal"
+        className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl p-5 sm:p-6 space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
@@ -157,7 +153,7 @@ export const LossReasonModal: React.FC<LossReasonModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

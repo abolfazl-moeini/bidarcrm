@@ -248,6 +248,12 @@ export const QuickLogBar: React.FC<QuickLogBarProps> = ({
           value={text}
           onChange={(e) => { setText(e.target.value); updateMentionState(e.target.value, e.target.selectionStart || 0); }}
           onKeyUp={(e) => updateMentionState((e.target as HTMLTextAreaElement).value, (e.target as HTMLTextAreaElement).selectionStart || 0)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !isButtonDisabled) {
+              e.preventDefault();
+              void handleSubmit(e as unknown as React.FormEvent);
+            }
+          }}
           placeholder={getPlaceholder(activeTab)}
           className="w-full p-3 bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 resize-none outline-none transition"
         />

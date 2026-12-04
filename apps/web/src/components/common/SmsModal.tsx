@@ -24,6 +24,7 @@ import {
 import { apiClient } from '../../lib/api-client';
 import { BidarSmsTemplate, EspoListResponse } from '../../types/espocrm';
 import { toPersianDigits } from '../../lib/iran-format';
+import { ModalPortal } from './ModalPortal';
 
 export interface SmsModalProps {
   isOpen: boolean;
@@ -172,14 +173,9 @@ export const SmsModal: React.FC<SmsModalProps> = ({
     }
   };
 
+  if (!isOpen) return null;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="sms-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
+    <ModalPortal label="ارسال پیامک مستقیم" labelledBy="sms-modal-title" onClose={onClose}>
       <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
@@ -308,7 +304,7 @@ export const SmsModal: React.FC<SmsModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

@@ -31,6 +31,7 @@ import {
   validatePostalCode,
   validateSheba,
 } from '../../../lib/iran-format';
+import { ModalPortal } from '../../../components/common/ModalPortal';
 
 export interface AccountCreateModalProps {
   isOpen: boolean;
@@ -150,13 +151,7 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-create-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
+    <ModalPortal label="ثبت شرکت / سازمان جدید" labelledBy="account-create-modal-title" onClose={onClose}>
       <div className="relative w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 flex-shrink-0">
@@ -416,7 +411,7 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

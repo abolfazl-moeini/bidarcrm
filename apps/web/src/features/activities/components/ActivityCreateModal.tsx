@@ -18,6 +18,9 @@ import { apiClient } from '../../../lib/api-client';
 import { Task, TaskPriority } from '../../../types/espocrm';
 import { formatJalaliDate } from '../../../lib/jalali';
 import { authStore } from '../../auth/authStore';
+import { ModalPortal } from '../../../components/common/ModalPortal';
+import { DirtyConfirm } from '../../../components/common/DirtyConfirm';
+import { useDirtyGuard } from '../../../lib/use-dirty-guard';
 
 export const formatEspoDateTime = (input: Date | string, defaultHour = 10, defaultMinute = 0): string => {
   let date: Date;
@@ -66,6 +69,11 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isDirty =
+    name.trim() !== '' || description.trim() !== '' || dateDue !== '';
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const guard = useDirtyGuard(isDirty, onClose);
 
   const timeSlots = React.useMemo(() => {
     const slots: string[] = [];
@@ -247,19 +255,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="activity-modal-title"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation();
-          onClose();
-        }
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
-      dir="rtl"
-    >
+    <ModalPortal label="ثبت فعالیت جدید" labelledBy="activity-modal-title" onClose={guard.requestClose}>
       <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden p-5 sm:p-6 space-y-4 my-auto">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5">
@@ -273,13 +269,18 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={guard.requestClose}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
             title="بستن"
+            aria-label="بستن"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {guard.confirming && (
+          <DirtyConfirm onConfirm={guard.confirmClose} onCancel={guard.cancelConfirm} />
+        )}
 
         {/* Error Notice */}
         {error && (
@@ -290,7 +291,19 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+              const target = e.target as HTMLElement;
+              if (target.tagName === 'TEXTAREA') {
+                e.preventDefault();
+                void handleSubmit(e as unknown as React.FormEvent);
+              }
+            }
+          }}
+          className="space-y-4"
+        >
           {/* Activity Type Selector */}
           <div>
             <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1.5">نوع فعالیت</label>
@@ -446,7 +459,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <button
               type="button"
-              onClick={onClose}
+              onClick={guard.requestClose}
               className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
             >
               انصراف
@@ -462,7 +475,7 @@ export const ActivityCreateModal: React.FC<ActivityCreateModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
 

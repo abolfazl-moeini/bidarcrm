@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Key,
   Package,
@@ -18,6 +18,12 @@ import {
   Shield,
   ShoppingBag,
   Download,
+  Search,
+  Calendar,
+  CreditCard,
+  FileText,
+  StickyNote,
+  Upload,
 } from 'lucide-react';
 import { apiClient } from '../lib/api-client';
 import {
@@ -55,6 +61,72 @@ type TabType = 'api_keys' | 'products' | 'goals' | 'sms' | 'lead_capture' | 'pip
 
 const SETTINGS_TAB_IDS: TabType[] = ['api_keys', 'products', 'goals', 'sms', 'lead_capture', 'pipelines', 'lead_config', 'custom_fields', 'voip', 'users_security', 'audit', 'notes', 'import', 'surveys', 'currencies', 'webforms', 'integrations', 'export', 'reservations', 'payment_automation', 'invoice_print'];
 
+interface SettingsTabItem {
+  id: TabType;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const SETTINGS_GROUPS: Array<{ id: string; title: string; items: SettingsTabItem[] }> = [
+  {
+    id: 'sales',
+    title: 'فروش و کاریز',
+    items: [
+      { id: 'pipelines', label: 'مدیریت کاریزها', icon: Columns3 },
+      { id: 'lead_config', label: 'شیوه‌های آشنایی و گروه‌ها', icon: ListFilter },
+      { id: 'products', label: 'محصولات و خدمات', icon: Package },
+      { id: 'goals', label: 'اهداف فروش ماهانه', icon: Target },
+      { id: 'custom_fields', label: 'فیلدهای سفارشی', icon: ListPlus },
+    ],
+  },
+  {
+    id: 'comms',
+    title: 'ارتباطات و پیامک',
+    items: [
+      { id: 'sms', label: 'الگوها و خروجی پیامک', icon: MessageSquare },
+      { id: 'voip', label: 'تنظیمات ویپ (VoIP)', icon: Globe },
+      { id: 'surveys', label: 'نظرسنجی', icon: Check },
+      { id: 'notes', label: 'یادداشت‌ها', icon: StickyNote },
+    ],
+  },
+  {
+    id: 'finance',
+    title: 'مالی و فاکتور',
+    items: [
+      { id: 'payment_automation', label: 'تنظیمات پرداخت', icon: CreditCard },
+      { id: 'invoice_print', label: 'تنظیمات فاکتور', icon: FileText },
+      { id: 'currencies', label: 'چند ارزی', icon: Globe },
+    ],
+  },
+  {
+    id: 'forms',
+    title: 'فرم و رزرواسیون',
+    items: [
+      { id: 'reservations', label: 'رزرواسیون', icon: Calendar },
+      { id: 'webforms', label: 'فرم‌ساز', icon: Code },
+      { id: 'lead_capture', label: 'فرم وب جذب سرنخ', icon: Globe },
+    ],
+  },
+  {
+    id: 'data',
+    title: 'داده و اتصالات',
+    items: [
+      { id: 'api_keys', label: 'کلیدهای دسترسی و API', icon: Key },
+      { id: 'integrations', label: 'اتصال به فروشگاه و سپیدار', icon: ShoppingBag },
+      { id: 'import', label: 'ایمپورت', icon: Upload },
+      { id: 'export', label: 'اکسپورت', icon: Download },
+    ],
+  },
+  {
+    id: 'security',
+    title: 'کاربران و امنیت',
+    items: [
+      { id: 'users_security', label: 'کاربران و امنیت', icon: Shield },
+      { id: 'audit', label: 'سوابق', icon: ListFilter },
+    ],
+  },
+];
+
 /** §21+§1: persist the active settings tab (+sibling params) in the URL hash so reloads keep context. */
 function initialSettingsTab(): TabType {
   if (typeof window === 'undefined') return 'api_keys';
@@ -66,6 +138,14 @@ function initialSettingsTab(): TabType {
 
 export const SettingsPage: React.FC = () => {
   const [activeTab, setActiveTabState] = useState<TabType>(initialSettingsTab);
+  const [tabSearch, setTabSearch] = useState('');
+  const filteredGroups = useMemo(() => {
+    const q = tabSearch.trim();
+    if (!q) return SETTINGS_GROUPS;
+    return SETTINGS_GROUPS
+      .map((g) => ({ ...g, items: g.items.filter((i) => i.label.includes(q)) }))
+      .filter((g) => g.items.length > 0);
+  }, [tabSearch]);
   const setActiveTab = (tab: TabType) => {
     setActiveTabState(tab);
     if (typeof window !== 'undefined') {
@@ -433,96 +513,60 @@ export const SettingsPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Tabs Bar */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-1 overflow-x-auto pb-px">
-        <button onClick={() => setActiveTab('custom_fields')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'custom_fields' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListPlus className="w-4 h-4" />فیلدهای سفارشی</button>
-        <button onClick={() => setActiveTab('voip')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'voip' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Globe className="w-4 h-4" />تنظیمات ویپ (VoIP)</button>
-        <button onClick={() => setActiveTab('users_security')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'users_security' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Shield className="w-4 h-4" />کاربران و امنیت</button>
-        <button onClick={() => setActiveTab('audit')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'audit' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListFilter className="w-4 h-4" />سوابق</button>
-        <button onClick={() => setActiveTab('notes')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'notes' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ListPlus className="w-4 h-4" />یادداشت‌ها</button>
-        <button onClick={() => setActiveTab('import')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'import' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Plus className="w-4 h-4" />ایمپورت</button>
-        <button onClick={() => setActiveTab('surveys')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'surveys' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Check className="w-4 h-4" />نظرسنجی</button>
-        <button onClick={() => setActiveTab('currencies')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'currencies' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Globe className="w-4 h-4" />چند ارزی</button>
-        <button onClick={() => setActiveTab('webforms')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'webforms' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Code className="w-4 h-4" />فرم‌ساز</button>
-        <button onClick={() => setActiveTab('integrations')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'integrations' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><ShoppingBag className="w-4 h-4" />اتصال به فروشگاه و سپیدار</button>
-        <button onClick={() => setActiveTab('export')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'export' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}><Download className="w-4 h-4" />اکسپورت</button>
-        <button onClick={() => setActiveTab('reservations')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'reservations' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>رزرواسیون</button>
-        <button onClick={() => setActiveTab('payment_automation')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'payment_automation' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>تنظیمات پرداخت</button>
-        <button onClick={() => setActiveTab('invoice_print')} className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap ${activeTab === 'invoice_print' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-600'}`}>تنظیمات فاکتور</button>
-        <button
-          onClick={() => setActiveTab('lead_config')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'lead_config' ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+      {/* Grouped Vertical Settings Sidebar + Content Area */}
+      <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-6 items-start">
+        <aside
+          aria-label="فهرست بخش‌های تنظیمات"
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 space-y-3 lg:sticky lg:top-4"
         >
-          <ListFilter className="w-4 h-4" />
-          شیوه‌های آشنایی و گروه‌ها
-        </button>
-        <button
-          onClick={() => setActiveTab('pipelines')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'pipelines' ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400' : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
-        >
-          <Columns3 className="w-4 h-4" />
-          مدیریت کاریزها
-        </button>
-        <button
-          onClick={() => setActiveTab('api_keys')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'api_keys'
-              ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
-              : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Key className="w-4 h-4" />
-          کلیدهای دسترسی و API
-        </button>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={tabSearch}
+              onChange={(e) => setTabSearch(e.target.value)}
+              placeholder="جستجو در تنظیمات..."
+              aria-label="جستجو در تنظیمات"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 pr-8 pl-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            />
+          </div>
+          <nav className="space-y-3 max-h-[68vh] overflow-y-auto pl-0.5">
+            {filteredGroups.map((group) => (
+              <div key={group.id} className="space-y-0.5">
+                <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                  {group.title}
+                </div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-right transition cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300 font-semibold'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`} />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            {filteredGroups.length === 0 && (
+              <div className="px-3 py-4 text-center text-xs text-slate-400">
+                بخشی با این عنوان یافت نشد.
+              </div>
+            )}
+          </nav>
+        </aside>
 
-        <button
-          onClick={() => setActiveTab('products')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'products'
-              ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
-              : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Package className="w-4 h-4" />
-          محصولات و خدمات
-        </button>
-
-        <button
-          onClick={() => setActiveTab('goals')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'goals'
-              ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
-              : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Target className="w-4 h-4" />
-          اهداف فروش ماهانه
-        </button>
-
-        <button
-          onClick={() => setActiveTab('sms')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'sms'
-              ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
-              : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <MessageSquare className="w-4 h-4" />
-          الگوها و خروجی پیامک
-        </button>
-
-        <button
-          onClick={() => setActiveTab('lead_capture')}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === 'lead_capture'
-              ? 'border-emerald-600 text-emerald-600 dark:border-emerald-400 dark:text-emerald-400'
-              : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-          }`}
-        >
-          <Globe className="w-4 h-4" />
-          فرم وب جذب سرنخ
-        </button>
-      </div>
+        <div className="min-w-0 space-y-6">
 
       {/* Tab Error Alert */}
       {tabError && (
@@ -1457,6 +1501,8 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 };

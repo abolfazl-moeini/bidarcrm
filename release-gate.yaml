@@ -1,0 +1,22 @@
+schema_version: 1
+project: didar
+artifact:
+  build_cmd: "bash scripts/build-release.sh"
+  path: "dist/bidar-crm-*.zip"
+clean_room:
+  driver: "docker-compose"
+  compose_file: "docker-compose.yml"
+preflight:
+  require_clean_git: true
+scenarios:
+  - id: "zip-structure-smoke"
+    environment: "isolated-docker"
+    kind: "positive"
+    cmd: "bash tests/installer/verify-zip-structure.sh {artifact}"
+    expect_exit: 0
+  - id: "zip-clean-install-and-lead-roundtrip"
+    environment: "isolated-docker"
+    kind: "positive"
+    cmd: "bash tests/installer/release-zip-gate.sh"
+    expect_exit: 0
+    timeout_ms: 300000

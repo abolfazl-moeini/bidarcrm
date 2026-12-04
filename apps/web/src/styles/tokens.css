@@ -1,0 +1,38 @@
+/* BidarCRM design tokens — Tailwind 3.4.15 compatible (no v4 @theme). */
+:root,
+:root[data-ui-mode='modern'],
+:root[data-density='comfortable'] {
+  --bg-canvas: #f4f6f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-input: #ffffff;
+  --border-default: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --accent-primary: #16a34a;
+  --density-gap: 1rem;
+}
+
+:root[data-ui-mode='classic'],
+:root[data-density='compact'] {
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-input: #ffffff;
+  --border-default: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --accent-primary: #15803d;
+  --density-gap: 0.625rem;
+}
+
+.dark {
+  --bg-canvas: #090d16;
+  --bg-surface: #0f172a;
+  --bg-subtle: #1e293b;
+  --bg-input: #020617;
+  --border-default: rgba(255, 255, 255, 0.08);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-primary: #22c55e;
+}

@@ -5,8 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHmac, randomInt } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { LydianWorld } from '/Users/moeini/Dev/lydian/src/steps/world.ts';
-import { BlockedError, CoverageGapError, OfficialStatusError } from '/Users/moeini/Dev/lydian/src/core/errors.ts';
+import { LydianWorld, BlockedError, CoverageGapError, OfficialStatusError } from 'lydian';
 
 setDefaultTimeout(45_000);
 const latestImportResult = new Map<string, string>();

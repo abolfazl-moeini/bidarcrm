@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { AppShell } from '../components/layout/AppShell';
 import { authStore } from '../features/auth/authStore';
 
@@ -23,11 +23,13 @@ describe('AppShell Component & Layout Structure', () => {
       </AppShell>
     );
 
-    expect(screen.getByText(/داشبورد/i)).toBeInTheDocument();
-    expect(screen.getByText(/کاریز معاملات/i)).toBeInTheDocument();
-    expect(screen.getByText(/مخاطبان/i)).toBeInTheDocument();
-    expect(screen.getByText(/شرکت‌ها/i)).toBeInTheDocument();
-    expect(screen.getByText(/فعالیت‌ها و تقویم/i)).toBeInTheDocument();
+    // Scoped to the nav landmark: the modern header also shows the active page title.
+    const nav = within(screen.getByRole('navigation', { name: 'ناوبری اصلی' }));
+    expect(nav.getByText(/داشبورد/i)).toBeInTheDocument();
+    expect(nav.getByText(/کاریز معاملات/i)).toBeInTheDocument();
+    expect(nav.getByText(/مخاطبان/i)).toBeInTheDocument();
+    expect(nav.getByText(/شرکت‌ها/i)).toBeInTheDocument();
+    expect(nav.getByText(/فعالیت‌ها و تقویم/i)).toBeInTheDocument();
     expect(screen.getByText('محتوای تست')).toBeInTheDocument();
   });
 
@@ -71,7 +73,7 @@ describe('AppShell Component & Layout Structure', () => {
     expect(adminLink).not.toBeInTheDocument();
   });
 
-  it('focuses global search input on Ctrl+K and Cmd+K keyboard shortcuts', () => {
+  it('focuses the command-palette search on Ctrl+K and Cmd+K keyboard shortcuts', () => {
     vi.spyOn(authStore, 'getState').mockReturnValue({
       user: { id: '1', userName: 'admin', name: 'مدیر سیستم', isAdmin: true },
       token: 'valid-token',
@@ -86,19 +88,20 @@ describe('AppShell Component & Layout Structure', () => {
       </AppShell>
     );
 
-    const searchInput = screen.getByPlaceholderText(/جستجو در معاملات، مخاطبان و شرکت‌ها/i);
-    expect(document.activeElement).not.toBe(searchInput);
+    // Palette is closed until invoked — no search field in the DOM yet.
+    expect(screen.queryByRole('textbox')).toBeNull();
 
-    // Simulate Ctrl+K
+    // Simulate Ctrl+K → palette opens with a focused search field.
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const searchInput = screen.getByRole('textbox');
     expect(document.activeElement).toBe(searchInput);
 
-    // Blur and simulate Cmd+K (metaKey)
-    searchInput.blur();
-    expect(document.activeElement).not.toBe(searchInput);
+    // Dismiss via the ESC button, then Cmd+K reopens it focused.
+    fireEvent.click(screen.getByRole('button', { name: 'ESC' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
 
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    expect(document.activeElement).toBe(searchInput);
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 
   it('displays user name in header and executes logout when clicking logout button', () => {
@@ -122,6 +125,8 @@ describe('AppShell Component & Layout Structure', () => {
     fireEvent.click(screen.getByRole('button', { name: /افزودن سریع/i }));
     expect(screen.getByRole('menuitem', { name: /افزودن معامله/i })).toBeInTheDocument();
 
+    // Logout lives in the profile menu in the modern shell — open it first.
+    fireEvent.click(screen.getByRole('button', { name: /ابوالفضل معینی/i }));
     const logoutBtn = screen.getByRole('button', { name: /خروج از حساب|خروج/i });
     expect(logoutBtn).toBeInTheDocument();
 
